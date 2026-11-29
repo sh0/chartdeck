@@ -64,6 +64,23 @@ export interface RenderContext {
 export type StyleGroup = 'bars' | 'gauges' | 'history' | 'totals' | 'compare' | 'distribution';
 export const STYLE_GROUPS: StyleGroup[] = ['bars', 'gauges', 'history', 'totals', 'compare', 'distribution'];
 
+/**
+ * Styles that shade a fill from its colour towards a lighter one, which the card's
+ * `gradient: false` turns off. (A pie's `gradient` is its own option, off unless asked for.)
+ */
+export const GRADIENT_STYLES: StyleName[] = [
+  'bar',
+  'thin',
+  'segmented',
+  'tank',
+  'ring',
+  'arc',
+  'bullet',
+  'lollipop',
+  'waterfall',
+  'sparkline',
+];
+
 /** A style that draws each entity in its own row or tile. */
 export interface ValueStyleModule {
   layout: 'rows' | 'tiles';

@@ -187,6 +187,8 @@ export interface CardConfig extends EntityOptions {
   animate?: boolean;
   /** Colour each icon with its current band's colour. */
   color_icon?: boolean;
+  /** Bars and gauges: shade each fill from its colour to a lighter one (default); `false` fills it flat. */
+  gradient?: boolean;
   [key: string]: unknown;
 }
 /** Card-level options overlaid by the entity's own. */
@@ -220,6 +222,8 @@ export interface NormalizedConfig {
   columns?: number;
   animate: boolean;
   colorIcon: boolean;
+  /** Fills shade towards a lighter colour; `false` draws them in one flat colour. */
+  gradient: boolean;
   /** Card-level bands, for the legend. */
   legendBands: Band[];
 }

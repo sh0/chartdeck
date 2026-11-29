@@ -155,6 +155,9 @@ export function normalizeConfig(raw: CardConfig): NormalizedConfig {
   if (!STYLE_NAMES.includes(style)) {
     throw new Error(`Unknown style "${String(style)}". Use one of: ${STYLE_NAMES.join(', ')}`);
   }
+  if (raw.gradient !== undefined && typeof raw.gradient !== 'boolean') {
+    throw new Error('"gradient" must be true or false');
+  }
   const sort = raw.sort ?? 'none';
   if (!SORT_MODES.includes(sort)) {
     throw new Error(`Unknown sort "${String(sort)}". Use one of: ${SORT_MODES.join(', ')}`);
@@ -186,6 +189,7 @@ export function normalizeConfig(raw: CardConfig): NormalizedConfig {
     sort,
     animate: raw.animate !== false,
     colorIcon: raw.color_icon === true,
+    gradient: raw.gradient !== false,
     legendBands: normalizeBands(raw.severity) ?? DEFAULT_BANDS,
   };
   if (raw.title !== undefined) config.title = raw.title;

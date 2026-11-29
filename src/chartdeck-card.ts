@@ -309,9 +309,10 @@ export class ChartdeckCard extends LitElement {
     const config = this._config!;
     const interactive = isInteractive(e.config);
     const stops = colorStops(e.band.color);
+    // `gradient: false`: the fill ends on the colour it starts with, so every style draws it flat.
     const vars =
       `--start:${e.span[0]};--end:${e.span[1]};--pos:${e.position};--target:${e.targetPosition ?? 0};` +
-      `--c-start:${stops.start};--c-end:${stops.end}`;
+      `--c-start:${stops.start};--c-end:${config.gradient ? stops.end : stops.start}`;
     return html`<div
       class="entity ${interactive ? 'interactive' : ''} ${e.available ? '' : 'unavailable'} ${
         config.colorIcon && e.available ? 'icon-band' : ''
@@ -418,7 +419,7 @@ export class ChartdeckCard extends LitElement {
     return html`<ha-card .header=${config.title}>
       ${menu}
       <div
-        class="content style-${this._styleName}"
+        class="content style-${this._styleName} ${config.gradient ? '' : 'flat'}"
         style=${valueCh === undefined ? nothing : `--cd-value-ch: ${valueCh}`}
       >
         ${body}

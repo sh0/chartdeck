@@ -63,6 +63,12 @@ describe('normalizeConfig', () => {
     });
     expect(c.legendBands.map((b) => b.from)).toEqual([50, 'input_number.low', 0]);
   });
+  it('shades fills unless gradient is switched off, and rejects anything but true or false', () => {
+    expect(normalizeConfig({ type: 'x' }).gradient).toBe(true);
+    expect(normalizeConfig({ type: 'x', gradient: true }).gradient).toBe(true);
+    expect(normalizeConfig({ type: 'x', gradient: false }).gradient).toBe(false);
+    expect(() => normalizeConfig({ type: 'x', gradient: 'no' as any })).toThrow(/"gradient" must be true or false/);
+  });
   it('accepts no entities (editor preview) but rejects bad shapes', () => {
     expect(normalizeConfig({ type: 'x' }).entities).toEqual([]);
     expect(() => normalizeConfig({ type: 'x', entities: 'sensor.a' as any })).toThrow(/entities/);

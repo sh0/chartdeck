@@ -183,6 +183,30 @@ describe('chartdeck-card-editor', () => {
     expect(events.at(-1)).toMatchObject({ animate: false });
   });
 
+  it('offers Gradient fills where a style shades its fill, on until switched off', async () => {
+    const start: CardConfig = { type: 'custom:chartdeck-card', entities: ['sensor.a'] };
+    const { editor, events } = await mount(start);
+    expect(toggle(editor, 'gradient').checked).toBe(true);
+    expect(toggle(editor, 'gradient').getAttribute('aria-label')).toBe('Gradient fills');
+    flip(toggle(editor, 'gradient'), false);
+    expect(events.at(-1)).toEqual({ ...start, gradient: false });
+    await editor.updateComplete;
+    expect(toggle(editor, 'gradient').checked).toBe(false);
+    flip(toggle(editor, 'gradient'), true);
+    expect(events.at(-1)).toEqual(start);
+
+    const shown = async (config: Partial<CardConfig>) =>
+      toggle((await mount({ ...start, ...config } as CardConfig)).editor, 'gradient') !== null;
+    for (const style of ['thin', 'segmented', 'tank', 'ring', 'arc', 'bullet', 'lollipop', 'waterfall']) {
+      expect(await shown({ style } as Partial<CardConfig>), style).toBe(true);
+    }
+    // No shaded fill to flatten: a pie's gradient is its own option, a sparkline only has one with its bar.
+    for (const style of ['needle', 'battery', 'line', 'pie', 'sparkline']) {
+      expect(await shown({ style } as Partial<CardConfig>), style).toBe(false);
+    }
+    expect(await shown({ style: 'sparkline', bar: true })).toBe(true);
+  });
+
   it('names each switch for screen readers and toggles it from its label text', async () => {
     const { editor, events } = await mount({ type: 'custom:chartdeck-card', entities: ['sensor.a'] });
     expect(toggle(editor, 'show_legend').getAttribute('aria-label')).toBe('Show legend');
@@ -714,6 +738,7 @@ describe('editor: schemas', () => {
       'show_legend',
       'animate',
       'hide_unavailable',
+      'gradient',
     ]);
     expect(rows[4].textContent!.trim()).toBe('Show legend');
     const schema = form(editor, 'display').schema as { name: string }[];

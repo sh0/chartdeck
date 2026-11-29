@@ -90,6 +90,9 @@ export const bullet: ChartStyleModule = {
         left var(--cd-duration) var(--cd-easing),
         width var(--cd-duration) var(--cd-easing);
     }
+    .style-bullet.flat .fill {
+      background-image: none;
+    }
     .style-bullet .target {
       position: absolute;
       top: 3px;

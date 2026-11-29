@@ -257,6 +257,28 @@ describe('chartdeck-card', () => {
     expect((solar as HTMLElement).style.getPropertyValue('--c-start')).toContain('--error-color');
   });
 
+  it('shades each fill towards a lighter colour, and draws it flat with gradient: false', async () => {
+    const colours = (card: Card) => {
+      const style = (qa(card, '.entity')[0] as HTMLElement).style;
+      return [style.getPropertyValue('--c-start'), style.getPropertyValue('--c-end')];
+    };
+    const shaded = await mount(base());
+    const [start, end] = colours(shaded);
+    expect(end).toContain('color-mix');
+    expect(end).not.toBe(start);
+    expect(q(shaded, '.content')!.classList.contains('flat')).toBe(false);
+
+    const flat = await mount(base({ gradient: false }));
+    expect(colours(flat)).toEqual([start, start]);
+    expect(q(flat, '.content')!.classList.contains('flat')).toBe(true);
+
+    // The switch can be flipped on a card that is already drawn.
+    flat.setConfig(base({ gradient: true }));
+    await flat.updateComplete;
+    expect(colours(flat)).toEqual([start, end]);
+    expect(q(flat, '.content')!.classList.contains('flat')).toBe(false);
+  });
+
   it("swaps in the band's icon and, with color_icon, colours icons by band", async () => {
     const severity = [
       { from: 0, color: 'green', icon: 'mdi:battery-high' },

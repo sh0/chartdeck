@@ -26,6 +26,9 @@ export const DISPLAY_TOGGLE_FIELDS: FieldBinding[] = [
   { name: 'hide_unavailable', path: ['hide_unavailable'], default: false },
 ];
 
+/** Gradient fills, in the Display section of the styles that shade their fills (on unless switched off). */
+export const GRADIENT_TOGGLE_FIELDS: FieldBinding[] = [{ name: 'gradient', path: ['gradient'], default: true }];
+
 /** The Colours section's switch, drawn like the Display ones. */
 export const COLOUR_TOGGLE_FIELDS: FieldBinding[] = [{ name: 'color_icon', path: ['color_icon'], default: false }];
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import '../src/chartdeck-card';
+import { ChartdeckCard } from '../src/chartdeck-card';
 import { rangeFill, rangeSegments, targetText } from '../src/chart/marks';
 import { STYLES } from '../src/styles/index';
 import type { CardConfig, HomeAssistant } from '../src/types';
@@ -79,6 +79,21 @@ describe('bullet and lollipop maths', () => {
     const h = hass();
     expect(targetText({ target: 18, decimals: 1, unit: 'kWh' } as never, h)).toBe('target 18.0 kWh');
     expect(targetText({ target: null } as never, h)).toBeUndefined();
+  });
+});
+
+describe('gradient: false', () => {
+  it('marks the card flat, which the bullet, lollipop and waterfall fills read', async () => {
+    for (const style of ['bullet', 'lollipop', 'waterfall'] as const) {
+      const shaded = await mount({ style, entities: ['sensor.elec'] });
+      expect(q(shaded, '.content')!.classList.contains('flat'), style).toBe(false);
+      const flat = await mount({ style, gradient: false, entities: ['sensor.elec'] });
+      expect(q(flat, '.content')!.classList.contains('flat'), style).toBe(true);
+    }
+    const css = (ChartdeckCard.styles as { cssText: string }[]).map((s) => s.cssText).join('');
+    expect(css).toMatch(/\.style-bullet\.flat \.fill\s*\{\s*background-image: none;/);
+    expect(css).toMatch(/\.style-lollipop\.flat \.dot\s*\{\s*background-image: none;/);
+    expect(css).toMatch(/\.style-waterfall\.flat \.bar\s*\{\s*background: var\(--color\);/);
   });
 });
 

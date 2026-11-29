@@ -103,6 +103,17 @@ describe('sparklines', () => {
     expect(row.querySelector('.spark-line')!.getAttribute('stroke')).toContain('--error-color');
   });
 
+  it('shades the thin bar unless gradient is switched off', async () => {
+    const ends = async (config: Record<string, unknown>) => {
+      const card = await mount({ bar: true, entities: ['sensor.temp'], ...config });
+      const style = (q(card, '.spark-track') as HTMLElement).style;
+      return [style.getPropertyValue('--c-start'), style.getPropertyValue('--c-end')];
+    };
+    const [start, end] = await ends({});
+    expect(end).toContain('color-mix');
+    expect(await ends({ gradient: false })).toEqual([start, start]);
+  });
+
   it('keeps a row for unavailable and missing entities, and says when loading failed', async () => {
     const card = await mount({ entities: ['sensor.off', 'sensor.nope'] });
     const rows = qa(card, '.spark-row');

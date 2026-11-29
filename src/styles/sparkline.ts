@@ -128,13 +128,13 @@ export function sparkline(s: ChartSeries, kind: SparkKind, range: { start: numbe
 }
 
 /** The 1.0 thin bar: the current value between min and max, in its band's colour, with the target. */
-function bar(e: ResolvedEntity, showTarget: boolean) {
+function bar(e: ResolvedEntity, showTarget: boolean, gradient: boolean) {
   const stops = colorStops(e.band.color);
   return html`<div
     class="spark-track"
-    style="--start:${e.span[0]};--end:${e.span[1]};--c-start:${stops.start};--c-end:${stops.end};--target:${
-      e.targetPosition ?? 0
-    }"
+    style="--start:${e.span[0]};--end:${e.span[1]};--c-start:${stops.start};--c-end:${
+      gradient ? stops.end : stops.start
+    };--target:${e.targetPosition ?? 0}"
   >
     <div class="spark-bar"></div>
     ${showTarget && e.targetPosition !== null && e.available ? html`<div class="spark-target"></div>` : nothing}
@@ -182,7 +182,7 @@ function render(ctx0: ChartContext): TemplateResult {
         withBar
           ? html`<div class="spark-body">
               <div class="top">${name}${value}</div>
-              ${bar(e, show.target)}
+              ${bar(e, show.target, ctx.config.gradient)}
             </div>`
           : name
       }

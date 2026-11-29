@@ -71,6 +71,9 @@ export const lollipop: ChartStyleModule = {
         var(--c-start)
       );
     }
+    .style-lollipop.flat .dot {
+      background-image: none;
+    }
     .style-lollipop .target {
       position: absolute;
       width: 8px;

@@ -7,7 +7,8 @@ import { css } from 'lit';
  * Until the host gets `ready`, the drawing variables are forced to the empty state so that the
  * marks transition in on first paint. Ring, arc and needle compute their dash pattern / rotation
  * in render() as plain numbers instead, and force their own empty state until `ready`.
- * `static` turns every transition off.
+ * `static` turns every transition off. `.content.flat` (the card's `gradient: false`) is for the
+ * styles that shade a fill in their own CSS: under it they draw the plain colour.
  */
 export const shared = css`
   :host {

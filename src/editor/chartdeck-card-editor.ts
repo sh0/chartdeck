@@ -11,6 +11,7 @@ import {
   DISPLAY_FIELDS,
   DISPLAY_TOGGLE_FIELDS,
   GAUGE_FIELDS,
+  GRADIENT_TOGGLE_FIELDS,
   TITLE_FIELDS,
   actionsSchema,
   applyFormData,
@@ -29,7 +30,7 @@ const EXPORT_FIELDS: FieldBinding[] = [{ name: 'export', path: ['export'], defau
 
 import { thumbnail } from './thumbnails';
 import { cardConditionFields, conditionFields } from './condition-fields';
-import { STYLES, STYLE_GROUPS, isChart } from '../styles/index';
+import { GRADIENT_STYLES, STYLES, STYLE_GROUPS, isChart } from '../styles/index';
 import type { StyleGroup } from '../styles/index';
 import { entityTraits, suggestStyles } from './style-suggest';
 import type { Suggestion } from './style-suggest';
@@ -990,8 +991,15 @@ export class ChartdeckCardEditor extends LitElement {
 
   protected renderDisplay(): TemplateResult {
     // Charts can carry the export menu (save a picture, copy the values or the YAML).
-    const chart = isChart(STYLES[(this._config?.style ?? 'bar') as StyleName] ?? STYLES.bar);
-    return html`${this._toggles(chart ? [...DISPLAY_TOGGLE_FIELDS, ...EXPORT_FIELDS] : DISPLAY_TOGGLE_FIELDS)}
+    const style = (this._config?.style ?? 'bar') as StyleName;
+    const chart = isChart(STYLES[style] ?? STYLES.bar);
+    // Only where there is a shaded fill to flatten: a sparkline has one only with its bar on.
+    const gradient = GRADIENT_STYLES.includes(style) && (style !== 'sparkline' || this._config?.bar === true);
+    return html`${this._toggles([
+      ...DISPLAY_TOGGLE_FIELDS,
+      ...(gradient ? GRADIENT_TOGGLE_FIELDS : []),
+      ...(chart ? EXPORT_FIELDS : []),
+    ])}
     ${this._form('display', displaySchema(this.hass), DISPLAY_FIELDS)}`;
   }
 

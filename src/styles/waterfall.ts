@@ -290,6 +290,9 @@ export const waterfall: ChartStyleModule = {
       border-radius: 4px;
       transition: transform var(--cd-duration) var(--cd-easing);
     }
+    .style-waterfall.flat .bar {
+      background: var(--color);
+    }
     .bar.entity {
       cursor: pointer;
     }
