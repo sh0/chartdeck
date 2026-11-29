@@ -1,5 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
+process.env.TZ = 'UTC';
+process.env.LC_ALL = 'en_US.UTF-8';
+process.env.LANG = 'en_US.UTF-8';
+
 export default defineConfig({
   test: {
     environment: 'jsdom',

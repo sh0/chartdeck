@@ -92,6 +92,7 @@ describe('log axis maths', () => {
     expect(logTickText(1000, 0, hass)).toBe('1,000');
     expect(logTickText(1e6, 0, hass)).toBe('1M');
     expect(logTickText(20000, 0, { ...hass, locale: { language: 'xx-nope' } } as HomeAssistant)).toBe('20K');
+    expect(logTickText(20000, 0, { ...hass, locale: { language: 'not a language' } } as HomeAssistant)).toBe('20K');
   });
 });
 
