@@ -126,8 +126,14 @@ export interface ActionConfig {
   action: string;
   [key: string]: unknown;
 }
+/** What a name part reads from the registries. */
+export type NamePartType = 'entity' | 'device' | 'area' | 'floor' | 'parent_device';
+/** One part of a name, as Home Assistant's own cards write them: `- type: area`. */
+export type NameItem = { type: NamePartType } | { type: 'text'; text: string };
+/** A name: text shown as written, or the parts it is put together from (see name.ts). */
+export type NameConfig = string | NameItem | NameItem[];
 export interface EntityOptions {
-  name?: string;
+  name?: NameConfig;
   icon?: string;
   min?: Limit;
   max?: Limit;
@@ -241,6 +247,8 @@ export interface HomeAssistant {
     string,
     {
       entity_id: string;
+      /** The entity's own name, without its device's. */
+      name?: string | null;
       display_precision?: number;
       icon?: string;
       device_id?: string | null;
@@ -249,8 +257,19 @@ export interface HomeAssistant {
       hidden?: boolean;
     }
   >;
-  devices?: Record<string, { id: string; area_id?: string | null; labels?: string[] }>;
+  devices?: Record<
+    string,
+    {
+      id: string;
+      name?: string | null;
+      name_by_user?: string | null;
+      via_device_id?: string | null;
+      area_id?: string | null;
+      labels?: string[];
+    }
+  >;
   areas?: Record<string, { area_id: string; name?: string; floor_id?: string | null }>;
+  floors?: Record<string, { floor_id: string; name?: string }>;
   locale?: {
     language: string;
     number_format?: string;
@@ -273,4 +292,6 @@ export interface HomeAssistant {
   ): Promise<T>;
   config?: { time_zone?: string; currency?: string };
   formatEntityAttributeValue?(stateObj: HassEntity, attribute: string, value?: unknown): string;
+  /** Home Assistant's own reading of a name written as parts (frontends that have the name picker). */
+  formatEntityName?(stateObj: HassEntity, name?: NameConfig, options?: { separator?: string }): string;
 }

@@ -12,6 +12,7 @@ import { pauseStore } from './history/store';
 import './editor/chartdeck-card-editor';
 import { formatNumber } from './format';
 import { localize } from './localize';
+import { isComposedName, normalizeName } from './name';
 import { matchedIds, resolveBands, resolveEntities, sortEntities, watchedEntityIds } from './resolve';
 import type { ResolvedEntity } from './resolve';
 import { STYLES, isChart } from './styles/index';
@@ -83,6 +84,8 @@ export class ChartdeckCard extends LitElement {
   private _watched = new Set<string>();
   /** Ids the include rule matched at the last render, to notice entities arriving or leaving. */
   private _matched: string[] = [];
+  /** A name is put together from the registries (device, area, floor), so their changes redraw. */
+  private _composedNames = false;
   /** Entities as last rendered, indexed by each `.entity` element's data-index. */
   private _items: ResolvedEntity[] = [];
   private _detachers = new Map<HTMLElement, () => void>();
@@ -124,6 +127,8 @@ export class ChartdeckCard extends LitElement {
     const checked = energyChecked(config);
     if (isChart(style)) style.validate?.(checked);
     this._watched = watchedEntityIds(normalized);
+    this._composedNames =
+      isComposedName(normalizeName(config.name)) || normalized.entities.some((e) => isComposedName(e.name));
     if (isChart(style)) for (const id of style.watch?.(config) ?? []) this._watched.add(id);
     // A different chart style may hold subscriptions the new one doesn't know about.
     if (this._config && this._config.style !== normalized.style) this._disconnectStyle();
@@ -210,6 +215,16 @@ export class ChartdeckCard extends LitElement {
       for (const id of matched) {
         if (prev.states[id] !== next.states[id]) return true;
       }
+    }
+    // Renaming a device or moving it to another area changes the names made from them.
+    if (
+      this._composedNames &&
+      (prev.entities !== next.entities ||
+        prev.devices !== next.devices ||
+        prev.areas !== next.areas ||
+        prev.floors !== next.floors)
+    ) {
+      return true;
     }
     return (
       prev.themes?.darkMode !== next.themes?.darkMode ||

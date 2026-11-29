@@ -4,7 +4,7 @@ import { live } from 'lit/directives/live.js';
 import { localize } from '../localize';
 import { STYLE_NAMES } from '../types';
 import type { Band, CardConfig, HomeAssistant, Limit, StyleName } from '../types';
-import { fireConfigChanged, setOption } from './edit';
+import { entityId, fireConfigChanged, setOption } from './edit';
 import {
   ACTION_FIELDS,
   COLOUR_TOGGLE_FIELDS,
@@ -40,6 +40,7 @@ import './bands-editor';
 import './entities-editor';
 import './limit-field';
 import { GROUP_LEVELS } from '../chart/hierarchy';
+import { entityName } from '../name';
 import { LanguageController } from '../language-controller';
 import { withCumulativeFields } from '../history/transform-cumulative';
 import { withDerivativeFields } from '../history/transform-derivative';
@@ -559,6 +560,7 @@ export class ChartdeckCardEditor extends LitElement {
         .hass=${this.hass}
         .entities=${this._config?.entities ?? []}
         .unit=${this._config?.unit}
+        .cardName=${this._config?.name}
         .chartFields=${this._chartFields()}
         .transformFields=${this._transformFields()}
         .conditionFields=${conditionFields(this._config?.style)}
@@ -723,6 +725,12 @@ export class ChartdeckCardEditor extends LitElement {
     return first?.unit ?? sensorUnit(this.hass, first?.entity, first?.attribute);
   }
 
+  /** The entity the card-wide name picker previews its parts with. */
+  private _firstEntityId(): string | undefined {
+    const first = this._config?.entities?.[0];
+    return first === undefined ? undefined : entityId(first) || undefined;
+  }
+
   private _selectStyle(style: StyleName): void {
     if (!this._config) return;
     if (style === (this._config.style ?? 'bar')) return;
@@ -819,12 +827,11 @@ export class ChartdeckCardEditor extends LitElement {
   private _suggestions(): { name: string; list: Suggestion[]; unit?: string } | undefined {
     const first = this._config?.entities?.[0];
     const entity = typeof first === 'string' ? { entity: first } : first;
-    if (!entity?.entity || entity.attribute || entity.formula) return undefined;
+    if (!this.hass || !entity?.entity || entity.attribute || entity.formula) return undefined;
     const traits = entityTraits(this.hass, entity.entity);
     const list = suggestStyles(traits).filter((s) => STYLES[s.style]);
     if (!list.length) return undefined;
-    const stateObj = this.hass?.states[entity.entity];
-    const name = entity.name ?? String(stateObj?.attributes?.friendly_name ?? entity.entity);
+    const name = entityName(entity.name, entity.entity, this.hass.states[entity.entity], this.hass);
     return { name, list, unit: entity.unit ?? (this._config?.unit as string | undefined) ?? traits?.unit };
   }
 
@@ -1000,7 +1007,7 @@ export class ChartdeckCardEditor extends LitElement {
       ...(gradient ? GRADIENT_TOGGLE_FIELDS : []),
       ...(chart ? EXPORT_FIELDS : []),
     ])}
-    ${this._form('display', displaySchema(this.hass), DISPLAY_FIELDS)}`;
+    ${this._form('display', displaySchema(this.hass, this._firstEntityId()), DISPLAY_FIELDS)}`;
   }
 
   /**

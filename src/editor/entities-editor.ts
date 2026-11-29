@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { localize } from '../localize';
 import type { EntityFields } from '../styles/index';
-import type { CardConfig, EntityConfig, HomeAssistant, Limit } from '../types';
+import type { CardConfig, EntityConfig, HomeAssistant, Limit, NameConfig } from '../types';
 import { addEntity, entityId, moveEntity, removeEntity, setEntityOption } from './edit';
 import {
   ENTITY_ACTION_FIELDS,
@@ -53,6 +53,7 @@ export class CdEntitiesEditor extends LitElement {
     hass: { attribute: false },
     entities: { attribute: false },
     unit: { attribute: false },
+    cardName: { attribute: false },
     chartFields: { attribute: false },
     transformFields: { attribute: false },
     conditionFields: { attribute: false },
@@ -134,6 +135,8 @@ export class CdEntitiesEditor extends LitElement {
   declare entities?: Item[];
   /** The card-wide unit, which entities without their own inherit. */
   declare unit?: string;
+  /** The card-wide name, which an entity without its own goes by: its name picker shows it. */
+  declare cardName?: NameConfig;
   /** The chart style's own per-entity options, when the card is a chart that has any. */
   declare chartFields?: EntityFields;
   /** History charts: the per-entity transforms (running total, rate of change), in a form of their own. */
@@ -278,7 +281,11 @@ export class CdEntitiesEditor extends LitElement {
         'entity-text',
         index,
         own,
-        entityTextSchema(sensorUnit(this.hass, own.entity, own.attribute)),
+        entityTextSchema(sensorUnit(this.hass, own.entity, own.attribute), {
+          hass: this.hass,
+          entityId: own.entity,
+          cardName: this.cardName,
+        }),
         ENTITY_TEXT_FIELDS,
       )}
       ${

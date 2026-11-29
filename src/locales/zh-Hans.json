@@ -106,6 +106,7 @@
   "editor_sort_descending": "从高到低",
   "editor_decimals": "小数位数",
   "editor_unit": "单位",
+  "editor_card_name": "实体名称",
   "editor_animate": "动画",
   "editor_hide_unavailable": "隐藏不可用的实体",
   "editor_export": "导出菜单",

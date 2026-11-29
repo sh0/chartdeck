@@ -228,6 +228,16 @@ describe('badge editor', () => {
       f.schema ? f.schema.map((x) => x.name) : [f.name],
     );
 
+  it('picks the name with Home Assistant’s name picker where the frontend has one', () => {
+    type Field = { name: string; selector?: unknown; schema?: Field[] };
+    const nameOf = (schema: unknown[]) =>
+      (schema as Field[]).flatMap((f) => f.schema ?? [f]).find((f) => f.name === 'name')!.selector;
+    const config = { type: 'x', entity: 'sensor.grid' };
+    expect(nameOf(badgeSchema(undefined, config))).toEqual({ text: {} });
+    const hass = makeHass({}, { formatEntityName: () => '' });
+    expect(nameOf(badgeSchema(hass, config))).toEqual({ entity_name: { entity_id: 'sensor.grid' } });
+  });
+
   it('shows hours only for the sparkline and the icon switch only for the value look', () => {
     const value = names(badgeSchema(undefined, { type: 'x', entity: 'sensor.grid' }));
     expect(value).toContain('show_icon');

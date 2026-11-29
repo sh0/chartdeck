@@ -7,7 +7,7 @@ import './bands-editor';
 import './limit-field';
 import { setOption } from './edit';
 import { loadHaComponents } from './chartdeck-card-editor';
-import { applyFormData, formData } from './schemas';
+import { applyFormData, formData, hasNamePicker, nameSelector } from './schemas';
 import type { FieldBinding } from './schemas';
 import { computeHelper } from './helper';
 
@@ -56,7 +56,7 @@ export function badgeSchema(hass: HomeAssistant | undefined, config: CardConfig)
   const style = (config.style as string | undefined) ?? 'value';
   const entity = typeof config.entity === 'string' ? config.entity : '';
   const icon = style === 'value' && config.show_icon !== false;
-  const cacheKey = `${languageOf(hass)}|${style}|${entity}|${icon}`;
+  const cacheKey = `${languageOf(hass)}|${style}|${entity}|${icon}|${hasNamePicker(hass)}`;
   let schema = schemas.get(cacheKey);
   if (!schema) {
     schema = [
@@ -75,7 +75,7 @@ export function badgeSchema(hass: HomeAssistant | undefined, config: CardConfig)
         type: 'grid',
         name: '',
         schema: [
-          { name: 'name', selector: { text: {} } },
+          { name: 'name', selector: nameSelector(hass, entity || undefined) },
           ...(style === 'sparkline'
             ? [{ name: 'hours', selector: { number: { min: 1, max: 168, mode: 'box', unit_of_measurement: 'h' } } }]
             : []),

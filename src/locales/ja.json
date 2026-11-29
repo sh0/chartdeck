@@ -106,6 +106,7 @@
   "editor_sort_descending": "大きい順",
   "editor_decimals": "小数点以下の桁数",
   "editor_unit": "単位",
+  "editor_card_name": "エンティティの名前",
   "editor_animate": "アニメーション",
   "editor_hide_unavailable": "利用不可のエンティティを非表示",
   "editor_export": "エクスポートメニュー",

@@ -682,6 +682,73 @@ describe('editor: entities', () => {
   });
 });
 
+describe('editor: names', () => {
+  const list = (editor: Editor) =>
+    editor.shadowRoot!.querySelector('.section-entities cd-entities-editor') as StubElement;
+  const rows = (editor: Editor) => deepAll(list(editor), '.entity');
+  type Field = { name: string; selector: Record<string, unknown>; schema?: Field[] };
+  const field = (schema: unknown, name: string): Field | undefined =>
+    (schema as Field[]).flatMap((f) => (f.schema ? f.schema : [f])).find((f) => f.name === name);
+  /** A frontend with Home Assistant's name picker: the one that reads such names itself. */
+  const withPicker = () => makeHass({ 'sensor.a': '1' }, { formatEntityName: () => '' });
+  const start: CardConfig = { type: 'custom:chartdeck-card', entities: ['sensor.a', 'sensor.b'] };
+
+  it('picks how every entity is named in Display, with the first entity as the example', async () => {
+    const { editor, events } = await mount(start);
+    editor.hass = withPicker();
+    await settle(editor);
+    const display = form(editor, 'display');
+    expect((display.schema as Field[])[0]).toEqual({
+      name: 'card_name',
+      selector: { entity_name: { entity_id: 'sensor.a' } },
+    });
+    expect((display.computeLabel as (s: { name: string }) => string)({ name: 'card_name' })).toBe('Entity names');
+    expect((display.computeHelper as (s: { name: string }) => unknown)({ name: 'card_name' })).toBeUndefined();
+    expect(display.data).toEqual({ sort: 'none' });
+
+    const name = [{ type: 'entity' }, { type: 'area' }];
+    change(display, { ...(display.data as Record<string, unknown>), card_name: name });
+    expect(events.at(-1)).toEqual({ ...start, name });
+    await settle(editor);
+    expect(form(editor, 'display').data).toEqual({ sort: 'none', card_name: name });
+    // One part comes back as an object, custom text as text, and a cleared picker as ''.
+    change(form(editor, 'display'), { sort: 'none', card_name: { type: 'device' } });
+    expect(events.at(-1)).toEqual({ ...start, name: { type: 'device' } });
+    await settle(editor);
+    change(form(editor, 'display'), { sort: 'none', card_name: '' });
+    expect(events.at(-1)).toEqual(start);
+  });
+
+  it('picks one entity’s name with the picker, showing the card’s while it has none', async () => {
+    const name = [{ type: 'area' }];
+    const { editor, events } = await mount({ ...start, name } as CardConfig);
+    editor.hass = withPicker();
+    await settle(editor);
+    (rows(editor)[1].querySelector('ha-icon-button.expand') as HTMLElement).click();
+    await settle(editor);
+    const text = rows(editor)[1].querySelector('ha-form[data-section="entity-text"]') as StubElement;
+    expect((text.schema as Field[])[0]).toEqual({
+      name: 'name',
+      selector: { entity_name: { entity_id: 'sensor.b', default_name: name } },
+    });
+    // Unit and decimals keep their row; the name is no longer in it.
+    expect((text.schema as Field[])[1].schema!.map((f) => f.name)).toEqual(['unit', 'decimals']);
+    change(text, { name: [{ type: 'device' }, { type: 'entity' }] });
+    expect(events.at(-1)!.entities![1]).toEqual({ entity: 'sensor.b', name: [{ type: 'device' }, { type: 'entity' }] });
+    expect(events.at(-1)!.name).toEqual(name);
+  });
+
+  it('keeps the name a text box, and leaves the card-wide one out, on a frontend without the picker', async () => {
+    const { editor } = await mount(start);
+    await settle(editor);
+    expect(field(form(editor, 'display').schema, 'card_name')).toBeUndefined();
+    (rows(editor)[0].querySelector('ha-icon-button.expand') as HTMLElement).click();
+    await settle(editor);
+    const text = rows(editor)[0].querySelector('ha-form[data-section="entity-text"]') as StubElement;
+    expect(field(text.schema, 'name')!.selector).toEqual({ text: {} });
+  });
+});
+
 describe('editor: optional fields', () => {
   /** Every element matching `sel` in `root` and all shadow roots below it. */
   function walk(root: Element | ShadowRoot, sel: string, out: Element[] = []): Element[] {

@@ -106,6 +106,7 @@
   "editor_sort_descending": "높은 순",
   "editor_decimals": "소수 자릿수",
   "editor_unit": "단위",
+  "editor_card_name": "구성요소 이름",
   "editor_animate": "애니메이션",
   "editor_hide_unavailable": "사용할 수 없는 구성요소 숨기기",
   "editor_export": "내보내기 메뉴",

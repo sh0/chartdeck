@@ -279,6 +279,32 @@ describe('chartdeck-card', () => {
     expect(q(flat, '.content')!.classList.contains('flat')).toBe(false);
   });
 
+  it('names entities from parts, and draws again when a device or an area is renamed', async () => {
+    const home = () => {
+      const hass = states();
+      hass.entities = { 'sensor.load': { entity_id: 'sensor.load', name: 'Load', device_id: 'meter' } };
+      hass.devices = { meter: { id: 'meter', name: 'Meter', area_id: 'hall' } };
+      hass.areas = { hall: { area_id: 'hall', name: 'Hall' } };
+      return hass;
+    };
+    const hass = home();
+    const name = [{ type: 'area' }, { type: 'entity' }];
+    const card = await mount(base({ entities: ['sensor.load'], name } as Partial<CardConfig>), hass);
+    expect(q(card, '.name')!.textContent).toBe('Hall Load');
+    expect(q(card, '[role=meter]')!.getAttribute('aria-label')).toBe('Hall Load, 42.3 W');
+
+    const renamed = { ...hass, areas: { hall: { area_id: 'hall', name: 'Hallway' } } };
+    card.hass = renamed;
+    expect(card.shouldUpdate(new Map([['hass', hass]]))).toBe(true);
+    await card.updateComplete;
+    expect(q(card, '.name')!.textContent).toBe('Hallway Load');
+
+    // A card whose names are text or friendly names has nothing in the registries to follow.
+    const plain = await mount(base({ entities: [{ entity: 'sensor.load', name: 'Load' }] }), hass);
+    plain.hass = renamed;
+    expect(plain.shouldUpdate(new Map([['hass', hass]]))).toBe(false);
+  });
+
   it("swaps in the band's icon and, with color_icon, colours icons by band", async () => {
     const severity = [
       { from: 0, color: 'green', icon: 'mdi:battery-high' },

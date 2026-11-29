@@ -106,6 +106,7 @@
   "editor_sort_descending": "Highest first",
   "editor_decimals": "Decimals",
   "editor_unit": "Unit",
+  "editor_card_name": "Entity names",
   "editor_animate": "Animate",
   "editor_hide_unavailable": "Hide unavailable entities",
   "editor_export": "Export menu",

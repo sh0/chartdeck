@@ -1,5 +1,5 @@
 import { languageOf, localize } from '../localize';
-import type { CardConfig, HomeAssistant } from '../types';
+import type { CardConfig, HomeAssistant, NameConfig } from '../types';
 import { setOption } from './edit';
 import { MAX_LINE_WIDTH, MIN_LINE_WIDTH } from '../chart/series-style';
 import { GHOST_SPANS } from '../gauge';
@@ -32,8 +32,31 @@ export const GRADIENT_TOGGLE_FIELDS: FieldBinding[] = [{ name: 'gradient', path:
 /** The Colours section's switch, drawn like the Display ones. */
 export const COLOUR_TOGGLE_FIELDS: FieldBinding[] = [{ name: 'color_icon', path: ['color_icon'], default: false }];
 
+/**
+ * Home Assistant's own name picker (the entity's, device's, area's or floor's name, or text) is in
+ * frontends that also read such names themselves; older ones take the name as text.
+ */
+export function hasNamePicker(hass: HomeAssistant | undefined): boolean {
+  return typeof hass?.formatEntityName === 'function';
+}
+
+/**
+ * The selector for a name. `entityId` lets the picker show what each part comes to for that
+ * entity; `inherited` is what it shows while the name is unset (the card's, for an entity).
+ */
+export function nameSelector(hass: HomeAssistant | undefined, entityId?: string, inherited?: NameConfig) {
+  if (!hasNamePicker(hass)) return { text: {} };
+  return {
+    entity_name: {
+      ...(entityId ? { entity_id: entityId } : {}),
+      ...(inherited !== undefined ? { default_name: inherited } : {}),
+    },
+  };
+}
+
 /** The rest of the Display section, in an ha-form. */
 export const DISPLAY_FIELDS: FieldBinding[] = [
+  { name: 'card_name', path: ['name'] },
   { name: 'columns', path: ['columns'] },
   { name: 'sort', path: ['sort'], default: 'none' },
   { name: 'limit', path: ['limit'] },
@@ -230,26 +253,36 @@ export function actionsSchema() {
 
 const unitSchemas = new Map<string, unknown[]>();
 
+/** What an entity's name field needs to know: whose name it is, and the card's name it falls back to. */
+export interface NameContext {
+  hass?: HomeAssistant;
+  entityId?: string;
+  cardName?: NameConfig;
+}
+
 /**
  * Name, unit and decimals. When the sensor's unit is one the card converts (W, °F, m/s…), the unit
  * offers the units it converts to; any other text can still be typed and is shown as written.
+ * Where Home Assistant has its name picker, the name is picked with it, on a row of its own.
  */
-export function entityTextSchema(sensorUnit?: string) {
+export function entityTextSchema(sensorUnit?: string, name: NameContext = {}) {
   const units = convertibleUnits(sensorUnit);
-  if (units.length === 0) return ENTITY_TEXT_SCHEMA;
-  const key = units[0];
+  const picker = hasNamePicker(name.hass);
+  if (units.length === 0 && !picker) return ENTITY_TEXT_SCHEMA;
+  const key = `${units[0] ?? ''}|${picker ? `${name.entityId ?? ''}|${JSON.stringify(name.cardName ?? null)}` : ''}`;
   let schema = unitSchemas.get(key);
   if (!schema) {
     const grid = ENTITY_TEXT_SCHEMA[0];
+    const fields = grid.schema
+      .filter((field) => !picker || field.name !== 'name')
+      .map((field) =>
+        field.name === 'unit' && units.length
+          ? { name: 'unit', selector: { select: { mode: 'dropdown', custom_value: true, options: units } } }
+          : field,
+      );
     schema = [
-      {
-        ...grid,
-        schema: grid.schema.map((field) =>
-          field.name === 'unit'
-            ? { name: 'unit', selector: { select: { mode: 'dropdown', custom_value: true, options: units } } }
-            : field,
-        ),
-      },
+      ...(picker ? [{ name: 'name', selector: nameSelector(name.hass, name.entityId, name.cardName) }] : []),
+      { ...grid, schema: fields },
     ];
     unitSchemas.set(key, schema);
   }
@@ -260,8 +293,10 @@ export function entityActionsSchema() {
   return ACTIONS_SCHEMA;
 }
 
-function buildDisplaySchema(hass?: HomeAssistant) {
+function buildDisplaySchema(hass?: HomeAssistant, entityId?: string) {
   return [
+    // How every entity is named, where Home Assistant has the picker for it (see name.ts).
+    ...(hasNamePicker(hass) ? [{ name: 'card_name', selector: nameSelector(hass, entityId) }] : []),
     {
       type: 'grid',
       name: '',
@@ -337,12 +372,15 @@ export function ruleSchema(field: 'include' | 'exclude', hass?: HomeAssistant) {
   return schema;
 }
 
-let displayCache: { language: string; schema: ReturnType<typeof buildDisplaySchema> } | undefined;
+let displayCache: { key: string; schema: ReturnType<typeof buildDisplaySchema> } | undefined;
 
-/** The Display schema, rebuilt only when the user's language changes. */
-export function displaySchema(hass?: HomeAssistant) {
-  const language = languageOf(hass);
-  if (displayCache?.language !== language) displayCache = { language, schema: buildDisplaySchema(hass) };
+/**
+ * The Display schema, rebuilt only when the user's language changes, or the entity the name picker
+ * previews (the card's first).
+ */
+export function displaySchema(hass?: HomeAssistant, entityId?: string) {
+  const key = `${languageOf(hass)}|${hasNamePicker(hass) ? (entityId ?? '') : '-'}`;
+  if (displayCache?.key !== key) displayCache = { key, schema: buildDisplaySchema(hass, entityId) };
   return displayCache.schema;
 }
 

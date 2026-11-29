@@ -2,6 +2,7 @@ import { assertSafeColors } from './bands';
 import { normalizeRule } from './fill';
 import { formulaEntities, readFormula } from './formula';
 import { DEFAULT_ANGLES, parseGaugeOptions } from './gauge';
+import { normalizeName } from './name';
 import { normalizeStateMap } from './state-map';
 import { STYLE_NAMES } from './types';
 import type {
@@ -128,12 +129,19 @@ export function mergeEntity(raw: string | EntityConfig, card: EntityOptions, ind
       'double_tap_action',
     ),
   };
-  const name = pick(own.name, card.name);
+  let ownName;
+  try {
+    ownName = normalizeName(own.name);
+  } catch (err) {
+    throw new Error(`Entity ${index + 1}: ${(err as Error).message}`);
+  }
+  const name = pick(ownName, normalizeName(card.name));
   const icon = pick(own.icon, card.icon);
   const unit = pick(own.unit, card.unit);
   const target = pick(toLimit(own.target, 'target'), toLimit(card.target, 'target'));
   const decimals = pick(toInteger(own.decimals, 'decimals', 0, 20), toInteger(card.decimals, 'decimals', 0, 20));
   if (name !== undefined) merged.name = name;
+  else delete merged.name;
   if (icon !== undefined) merged.icon = icon;
   if (unit !== undefined) merged.unit = unit;
   if (target !== undefined) merged.target = target;

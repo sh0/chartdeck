@@ -8,6 +8,7 @@ import type { Formula } from './formula';
 import { formulaNow } from './history/fetch';
 import { isStatistic } from './history/energy';
 import { localize } from './localize';
+import { entityName } from './name';
 import { fillSpan, position } from './scale';
 import { mapState } from './state-map';
 import { conversion, convertedDecimals } from './units';
@@ -157,7 +158,7 @@ function formulaKind(formula: Formula, hass: HomeAssistant): 'meter' | 'measurem
 function resolveOne(entity: MergedEntity, hass: HomeAssistant): ResolvedEntity {
   const entityId = entity.entity;
   const stateObj = hass.states[entityId];
-  const name = entity.name ?? stateObj?.attributes?.friendly_name ?? entityId;
+  const name = entityName(entity.name, entityId, stateObj, hass);
   // A formula is worked out from its variables' states; its unit is the one they share.
   const formula = formulaOf(entity);
   // The sensor's unit and display precision describe its state, not its attributes.
