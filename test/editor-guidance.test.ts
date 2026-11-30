@@ -324,3 +324,135 @@ describe('section summaries', () => {
     expect(panel(full.editor, 'entities').expanded).toBe(false);
   });
 });
+
+describe('editor: finding a style', () => {
+  const STATES: Parameters<typeof makeHass>[0] = {
+    'sensor.lounge': [
+      '21.4',
+      {
+        device_class: 'temperature',
+        unit_of_measurement: '°C',
+        state_class: 'measurement',
+        friendly_name: 'Living room temperature',
+      },
+    ],
+  };
+  const search = async (editor: Editor, text: string) => {
+    const input = q(editor, 'input[data-role="style-search"]') as unknown as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    await settle(editor);
+  };
+  const shown = (editor: Editor) =>
+    [...editor.shadowRoot!.querySelectorAll<HTMLElement>('.style[data-style]')]
+      .filter((b) => !b.hidden && !(b.closest('.styles') as HTMLElement).hidden)
+      .map((b) => b.dataset.style);
+  const toggleOf = (editor: Editor, group: string) => q(editor, `button[data-toggle="${group}"]`) as HTMLButtonElement;
+
+  it('starts with Bars and Gauges open, the rest folded with a count and a preview', async () => {
+    const { editor } = await mount({ style: 'bar' });
+    const expanded = [...editor.shadowRoot!.querySelectorAll('.group-toggle')].map((t) => [
+      t.getAttribute('data-toggle'),
+      t.getAttribute('aria-expanded'),
+    ]);
+    expect(expanded).toEqual([
+      ['bars', 'true'],
+      ['gauges', 'true'],
+      ['history', 'false'],
+      ['totals', 'false'],
+      ['compare', 'false'],
+      ['distribution', 'false'],
+    ]);
+    expect(toggleOf(editor, 'bars').querySelector('.group-count')!.textContent).toBe('5');
+    expect(toggleOf(editor, 'history').querySelector('.group-preview')!.textContent).toBe('Line, Column, Area…');
+    expect(shown(editor)).toEqual(['bar', 'thin', 'segmented', 'tank', 'battery', 'ring', 'needle', 'arc']);
+  });
+
+  it("also opens the chosen style's group, and folds and opens a group on a click", async () => {
+    const { editor } = await mount({ style: 'heatmap' });
+    expect(toggleOf(editor, 'distribution').getAttribute('aria-expanded')).toBe('true');
+    expect(shown(editor)).toContain('heatmap');
+    toggleOf(editor, 'bars').click();
+    await settle(editor);
+    expect(toggleOf(editor, 'bars').getAttribute('aria-expanded')).toBe('false');
+    expect(shown(editor)).not.toContain('bar');
+    toggleOf(editor, 'history').click();
+    await settle(editor);
+    expect(shown(editor)).toContain('line');
+  });
+
+  it('filters every style by name or purpose, opening the groups that match', async () => {
+    const { editor } = await mount({ style: 'bar' });
+    await search(editor, 'temperature');
+    // Arc and Climate by purpose, Histogram by "temperature range".
+    expect(shown(editor)).toEqual(expect.arrayContaining(['arc', 'histogram', 'climate']));
+    expect(shown(editor)).not.toContain('bar');
+    expect(toggleOf(editor, 'bars').closest('[role="group"]')!.hasAttribute('hidden')).toBe(true);
+    // Each count is the number of matches in its group.
+    const inGroup = editor.shadowRoot!.querySelectorAll('.styles[data-group="distribution"] .style:not([hidden])');
+    expect(toggleOf(editor, 'distribution').querySelector('.group-count')!.textContent).toBe(String(inGroup.length));
+    await search(editor, 'SANKEY');
+    expect(shown(editor)).toEqual(['sankey']);
+    await search(editor, 'zzz');
+    expect(shown(editor)).toEqual([]);
+    expect(q(editor, '.no-match')!.textContent!.trim()).toBe('No styles match “zzz”');
+    await search(editor, '');
+    expect(q(editor, '.no-match')).toBeNull();
+    expect(shown(editor)).toContain('bar');
+  });
+
+  it('keeps one Tab stop on a style that can be seen', async () => {
+    const { editor } = await mount({ style: 'bar' });
+    await search(editor, 'line');
+    const stops = [...editor.shadowRoot!.querySelectorAll('[role="radio"][tabindex="0"]')];
+    expect(stops).toHaveLength(1);
+    expect(shown(editor)).toContain((stops[0] as HTMLElement).dataset.style);
+  });
+
+  it('opens a folded group when the arrow keys move into it, and skips styles the search hides', async () => {
+    const { editor } = await mount({ style: 'arc' });
+    button(editor, 'arc').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await settle(editor);
+    expect(toggleOf(editor, 'history').getAttribute('aria-expanded')).toBe('true');
+    expect(editor.shadowRoot!.activeElement).toBe(button(editor, 'line'));
+    await search(editor, 'temperature');
+    const matched = shown(editor);
+    button(editor, matched[0]!).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await settle(editor);
+    expect(editor.shadowRoot!.activeElement).toBe(button(editor, matched[1]!));
+  });
+
+  it('suggests styles for the first entity, each saying why, and picks on a click', async () => {
+    const { editor, events } = await mount({ entities: ['sensor.lounge'] }, STATES);
+    expect(q(editor, '.suggest-heading')!.textContent!.trim()).toBe('Suggested for Living room temperature');
+    const tiles = [...editor.shadowRoot!.querySelectorAll<HTMLElement>('.suggestion')];
+    expect(tiles.map((t) => t.dataset.suggest)).toEqual(['arc', 'line', 'histogram', 'trend']);
+    expect(tiles.map((t) => t.querySelector('.reason')!.textContent)).toEqual([
+      'Matches °C readings',
+      'Draws its history',
+      en.editor_style_purpose_histogram,
+      en.editor_style_purpose_trend,
+    ]);
+    tiles[1].click();
+    expect(events.at(-1)!.style).toBe('line');
+    await settle(editor);
+    // The picked style's group opens, so the chosen tile shows.
+    expect(q(editor, 'button[data-toggle="history"]')!.getAttribute('aria-expanded')).toBe('true');
+    tiles[0].click();
+    expect(events.at(-1)!.style).toBe('arc');
+    editor.setConfig(events.at(-1)!);
+    await settle(editor);
+    expect(q(editor, '.suggestion[data-suggest="arc"]')!.getAttribute('aria-pressed')).toBe('true');
+    // The suggestions step aside while searching.
+    await search(editor, 'pie');
+    expect(q(editor, '.suggest')).toBeNull();
+  });
+
+  it('suggests nothing without an entity the editor can read', async () => {
+    expect(q((await mount({ entities: [] })).editor, '.suggest')).toBeNull();
+    expect(q((await mount({ entities: ['sensor.gone'] })).editor, '.suggest')).toBeNull();
+    expect(
+      q((await mount({ entities: [{ entity: 'sensor.lounge', attribute: 'x' }] }, STATES)).editor, '.suggest'),
+    ).toBeNull();
+  });
+});

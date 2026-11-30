@@ -30,6 +30,10 @@ const EXPORT_FIELDS: FieldBinding[] = [{ name: 'export', path: ['export'], defau
 import { thumbnail } from './thumbnails';
 import { cardConditionFields, conditionFields } from './condition-fields';
 import { STYLES, STYLE_GROUPS, isChart } from '../styles/index';
+import type { StyleGroup } from '../styles/index';
+import { entityTraits, suggestStyles } from './style-suggest';
+import type { Suggestion } from './style-suggest';
+import { ICON_CHEVRON_DOWN, ICON_SEARCH } from './icons';
 import { sensorUnit } from './entities-editor';
 import './bands-editor';
 import './entities-editor';
@@ -82,6 +86,8 @@ export class ChartdeckCardEditor extends LitElement {
     _config: { state: true },
     _notice: { state: true },
     _focusStyle: { state: true },
+    _query: { state: true },
+    _openGroups: { state: true },
   };
 
   static styles = css`
@@ -142,14 +148,129 @@ export class ChartdeckCardEditor extends LitElement {
       display: block;
       margin: 0 0 12px;
     }
-    .style-group {
-      margin: 16px 0 6px;
+    [hidden] {
+      display: none !important;
+    }
+    .style-search {
+      position: relative;
+      display: block;
+      margin: 0 0 12px;
+    }
+    .style-search ha-svg-icon {
+      position: absolute;
+      inset-inline-start: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      --mdc-icon-size: 20px;
+      color: var(--secondary-text-color);
+      pointer-events: none;
+    }
+    .style-search input {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      padding-inline-start: 38px;
+      border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+      border-radius: 8px;
+      background: none;
+      color: var(--primary-text-color);
+      font: inherit;
+    }
+    .style-search input::placeholder {
+      color: var(--secondary-text-color);
+    }
+    .style-search input:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: -1px;
+    }
+    .suggest {
+      margin: 0 0 16px;
+    }
+    .suggest-heading,
+    .all-heading {
+      margin: 0 0 6px;
       font-size: 0.875em;
       font-weight: 500;
       color: var(--secondary-text-color);
     }
-    .style-groups > [role='group']:first-child .style-group {
+    .suggest-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 8px;
+    }
+    .suggestion .reason {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      color: var(--secondary-text-color);
+      font-size: 0.857em;
+      line-height: 1.3;
+      text-align: center;
+    }
+    .suggestion[aria-pressed='true'] {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: -1px;
+      border-color: transparent;
+    }
+    .no-match {
+      margin: 0 0 8px;
+      color: var(--secondary-text-color);
+      font-size: 0.875em;
+    }
+    .group-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 40px;
+      margin: 8px 0 6px;
+      padding: 0 4px;
+      border: none;
+      border-radius: 8px;
+      background: none;
+      color: var(--secondary-text-color);
+      font: inherit;
+      font-size: 0.875em;
+      text-align: start;
+      cursor: pointer;
+    }
+    .group-toggle:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+    }
+    .style-groups > [role='group']:first-child .group-toggle {
       margin-top: 0;
+    }
+    .style-group {
+      font-weight: 500;
+    }
+    .group-preview {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .group-count {
+      min-width: 20px;
+      padding: 0 6px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    .group-toggle ha-svg-icon {
+      --mdc-icon-size: 20px;
+      transition: transform 150ms ease-out;
+    }
+    .group-toggle[aria-expanded='true'] ha-svg-icon {
+      transform: rotate(180deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .group-toggle ha-svg-icon {
+        transition: none;
+      }
     }
     .styles {
       display: grid;
@@ -190,12 +311,20 @@ export class ChartdeckCardEditor extends LitElement {
   declare _notice?: string;
   /** The style the arrow keys have moved to in the picker (the selected one until they move). */
   declare _focusStyle?: StyleName;
+  /** What the style search box holds. */
+  declare _query: string;
+  /** The style groups shown open; Bars, Gauges and the chosen style's group until the user folds. */
+  declare _openGroups?: Set<StyleGroup>;
   /** A card with no entities opens on the Entities section; decided once, from the first config. */
   private _openEntities?: boolean;
 
   /** Store the raw config as written, so keys the editor doesn't show are never lost. */
   setConfig(config: CardConfig): void {
     if (this._openEntities === undefined) this._openEntities = !config?.entities?.length;
+    if (this._openGroups === undefined) {
+      const current = STYLES[(config?.style ?? 'bar') as StyleName];
+      this._openGroups = new Set<StyleGroup>(['bars', 'gauges', ...(current ? [current.group] : [])]);
+    }
     this._config = config;
   }
 
@@ -459,6 +588,9 @@ export class ChartdeckCardEditor extends LitElement {
     }
     this._notice = notices.length ? notices.join(' ') : undefined;
     this._focusStyle = style;
+    // The chosen style's group stays open, so a style picked from the suggestions shows as chosen.
+    const group = STYLES[style]?.group;
+    if (group && !this._groupsOpen().has(group)) this._toggleGroup(group);
     this._commit(next);
   }
 
@@ -467,9 +599,31 @@ export class ChartdeckCardEditor extends LitElement {
     return STYLE_GROUPS.flatMap((group) => STYLE_NAMES.filter((name) => STYLES[name].group === group));
   }
 
-  /** Arrow keys move between styles (one Tab stop for the whole picker); Enter or Space picks. */
+  /** Whether a style matches the search, by its name or what it's for (in the user's language). */
+  private _matches(style: StyleName): boolean {
+    const query = (this._query ?? '').trim().toLocaleLowerCase();
+    if (!query) return true;
+    const text = `${this._label(`editor_style_${style}`)} ${this._label(`editor_style_purpose_${style}`)}`;
+    return text.toLocaleLowerCase().includes(query);
+  }
+
+  /** The open groups, starting from Bars, Gauges and the group of the chosen style. */
+  private _groupsOpen(): Set<StyleGroup> {
+    return this._openGroups ?? new Set<StyleGroup>(['bars', 'gauges']);
+  }
+
+  private _toggleGroup(group: StyleGroup): void {
+    const open = new Set(this._groupsOpen());
+    if (!open.delete(group)) open.add(group);
+    this._openGroups = open;
+  }
+
+  /**
+   * Arrow keys move between the styles the search leaves (one Tab stop for the whole picker),
+   * opening a folded group they move into; Enter or Space picks.
+   */
   private _styleKey(ev: KeyboardEvent): void {
-    const order = this._styleOrder();
+    const order = this._styleOrder().filter((style) => this._matches(style));
     const from = order.indexOf((ev.target as HTMLElement).dataset?.style as StyleName);
     if (from < 0) return;
     const rtl = getComputedStyle(this).direction === 'rtl';
@@ -485,25 +639,114 @@ export class ChartdeckCardEditor extends LitElement {
     else if (ev.key === 'End') to = order.length - 1;
     else return;
     ev.preventDefault();
+    const group = STYLES[order[to]].group;
+    if (!this._groupsOpen().has(group)) this._toggleGroup(group);
     this._focusStyle = order[to];
     void this.updateComplete.then(() =>
       this.shadowRoot?.querySelector<HTMLElement>(`.style[data-style="${order[to]}"]`)?.focus(),
     );
   }
 
+  /** A style's thumbnail: a chart draws its own, the value styles share one set. */
+  private _picture(style: StyleName): unknown {
+    const module = STYLES[style];
+    return isChart(module)
+      ? html`<svg class="thumbnail" viewBox="0 0 64 40" width="64" height="40" aria-hidden="true">
+          ${module.thumbnail()}
+        </svg>`
+      : thumbnail(style);
+  }
+
+  /** Styles that suit the card's first entity, from its unit, device class and history. */
+  private _suggestions(): { name: string; list: Suggestion[]; unit?: string } | undefined {
+    const first = this._config?.entities?.[0];
+    const entity = typeof first === 'string' ? { entity: first } : first;
+    if (!entity?.entity || entity.attribute || entity.formula) return undefined;
+    const traits = entityTraits(this.hass, entity.entity);
+    const list = suggestStyles(traits).filter((s) => STYLES[s.style]);
+    if (!list.length) return undefined;
+    const stateObj = this.hass?.states[entity.entity];
+    const name = entity.name ?? String(stateObj?.attributes?.friendly_name ?? entity.entity);
+    return { name, list, unit: entity.unit ?? (this._config?.unit as string | undefined) ?? traits?.unit };
+  }
+
+  private _reason(suggestion: Suggestion, unit: string | undefined): string {
+    if (suggestion.reason === 'unit' && unit) return localize(this.hass, 'editor_suggest_unit', { unit });
+    if (suggestion.reason === 'history') return this._label('editor_suggest_history');
+    return this._label(`editor_style_purpose_${suggestion.style}`);
+  }
+
+  /** A short row of styles that suit the entity, so most users can pick without searching all of them. */
+  private _renderSuggestions(current: StyleName): TemplateResult | typeof nothing {
+    const suggested = this._suggestions();
+    if (!suggested) return nothing;
+    return html`<div class="suggest" role="group" aria-labelledby="suggest-heading">
+        <div class="suggest-heading" id="suggest-heading">
+          ${localize(this.hass, 'editor_suggested_for', { name: suggested.name })}
+        </div>
+        <div class="suggest-row">
+          ${suggested.list.map((suggestion) => {
+            const reason = this._reason(suggestion, suggested.unit);
+            return html`<button
+              type="button"
+              class="style suggestion"
+              data-suggest=${suggestion.style}
+              title=${reason}
+              aria-pressed=${current === suggestion.style ? 'true' : 'false'}
+              @click=${() => this._selectStyle(suggestion.style)}
+            >
+              ${this._picture(suggestion.style)}<span>${this._label(`editor_style_${suggestion.style}`)}</span
+              ><span class="reason">${reason}</span>
+            </button>`;
+          })}
+        </div>
+      </div>
+      <div class="all-heading">${this._label('editor_all_styles')}</div>`;
+  }
+
   /**
-   * The style picker: what the chosen style is for, then one group of thumbnails per kind of style
-   * (bars, gauges, charts…) as a single radio group, each thumbnail saying what it's for on hover.
+   * The style picker: what the chosen style is for, a search box, a few styles suggested for the
+   * entity, then every style in groups that fold (bars, gauges, charts…) as a single radio group,
+   * each thumbnail saying what it's for on hover.
    */
   protected renderStyle(): TemplateResult {
     const current = (this._config?.style ?? 'bar') as StyleName;
-    const order = this._styleOrder();
-    const focusable = this._focusStyle && order.includes(this._focusStyle) ? this._focusStyle : current;
+    const searching = (this._query ?? '').trim() !== '';
+    const open = this._groupsOpen();
+    const shown = (style: StyleName) => this._matches(style) && (searching || open.has(STYLES[style].group));
+    const visible = this._styleOrder().filter(shown);
+    const focusable =
+      this._focusStyle && visible.includes(this._focusStyle)
+        ? this._focusStyle
+        : visible.includes(current)
+          ? current
+          : visible[0];
+    const search = this._label('editor_style_search');
+    const anyMatch = STYLE_NAMES.some((style) => this._matches(style));
     return html`<p class="style-purpose" aria-live="polite">
         <strong>${this._label(`editor_style_${current}`)}</strong> · ${this._label(`editor_style_purpose_${current}`)}
       </p>
       ${
         this._notice ? html`<ha-alert class="notice" data-notice alert-type="info">${this._notice}</ha-alert>` : nothing
+      }
+      <label class="style-search">
+        <ha-svg-icon .path=${ICON_SEARCH}></ha-svg-icon>
+        <input
+          type="search"
+          data-role="style-search"
+          .value=${live(this._query ?? '')}
+          placeholder=${search}
+          aria-label=${search}
+          @input=${(ev: Event) => (this._query = (ev.target as HTMLInputElement).value)}
+        />
+      </label>
+      ${searching ? nothing : this._renderSuggestions(current)}
+      ${
+        anyMatch
+          ? nothing
+          : html`<p class="no-match" role="status">
+              ${localize(this.hass, 'editor_style_no_match', { query: this._query.trim() })}
+            </p>`
       }
       <div
         class="style-groups"
@@ -514,16 +757,31 @@ export class ChartdeckCardEditor extends LitElement {
         ${STYLE_GROUPS.map((group) => {
           const names = STYLE_NAMES.filter((name) => STYLES[name].group === group);
           if (!names.length) return nothing;
-          return html`<div role="group" aria-labelledby="style-group-${group}">
-            <div class="style-group" id="style-group-${group}">${this._label(`editor_group_${group}`)}</div>
-            <div class="styles" data-group=${group}>
+          const matching = names.filter((name) => this._matches(name));
+          const expanded = searching || open.has(group);
+          const preview = names
+            .slice(0, 3)
+            .map((name) => this._label(`editor_style_${name}`))
+            .join(', ');
+          return html`<div role="group" aria-labelledby="style-group-${group}" ?hidden=${!matching.length}>
+            <button
+              type="button"
+              class="group-toggle"
+              data-toggle=${group}
+              aria-expanded=${expanded ? 'true' : 'false'}
+              aria-controls="styles-${group}"
+              ?disabled=${searching}
+              @click=${() => this._toggleGroup(group)}
+            >
+              <span class="style-group" id="style-group-${group}">${this._label(`editor_group_${group}`)}</span>
+              <span class="group-preview" aria-hidden="true"
+                >${expanded ? '' : `${preview}${names.length > 3 ? '…' : ''}`}</span
+              >
+              <span class="group-count">${matching.length}</span>
+              <ha-svg-icon .path=${ICON_CHEVRON_DOWN}></ha-svg-icon>
+            </button>
+            <div class="styles" id="styles-${group}" data-group=${group} ?hidden=${!expanded}>
               ${names.map((style) => {
-                const module = STYLES[style];
-                const picture = isChart(module)
-                  ? html`<svg class="thumbnail" viewBox="0 0 64 40" width="64" height="40" aria-hidden="true">
-                      ${module.thumbnail()}
-                    </svg>`
-                  : thumbnail(style);
                 const purpose = this._label(`editor_style_purpose_${style}`);
                 return html`<button
                   type="button"
@@ -534,9 +792,10 @@ export class ChartdeckCardEditor extends LitElement {
                   aria-description=${purpose}
                   aria-checked=${current === style ? 'true' : 'false'}
                   tabindex=${focusable === style ? '0' : '-1'}
+                  ?hidden=${!this._matches(style)}
                   @click=${() => this._selectStyle(style)}
                 >
-                  ${picture}<span>${this._label(`editor_style_${style}`)}</span>
+                  ${this._picture(style)}<span>${this._label(`editor_style_${style}`)}</span>
                 </button>`;
               })}
             </div>
