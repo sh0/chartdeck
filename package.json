@@ -1,6 +1,6 @@
 {
   "name": "chartdeck",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "description": "Bars, gauges and charts for Home Assistant dashboards, set up entirely from the visual editor",
   "main": "dist/chartdeck-card.js",
