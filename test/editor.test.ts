@@ -414,6 +414,69 @@ describe('editor: icon follows the band', () => {
   });
 });
 
+const ruleButton = (editor: Editor, action: string) =>
+  editor.shadowRoot!.querySelector<HTMLButtonElement>(`button[data-action="${action}"]`);
+const ruleForm = (editor: Editor, field: string) =>
+  editor.shadowRoot!.querySelector(`ha-form[data-section="${field}"]`);
+
+describe('editor: matching rules wait behind a button', () => {
+  it('hides both rule forms on a card without rules, behind one button with its help', async () => {
+    const { editor } = await mount(raw);
+    expect(ruleForm(editor, 'include')).toBeNull();
+    expect(ruleForm(editor, 'exclude')).toBeNull();
+    expect(ruleButton(editor, 'add-exclude')).toBeNull();
+    const add = ruleButton(editor, 'add-rule')!;
+    expect(add.textContent!.trim()).toBe('Add a matching rule');
+    expect(add.getAttribute('aria-expanded')).toBe('false');
+    const help = editor.shadowRoot!.getElementById(add.getAttribute('aria-describedby')!)!;
+    expect(help.textContent).toBe('New devices appear without editing the card.');
+  });
+
+  it('opens include first, then exclude behind its own link, and focuses what opened', async () => {
+    const { editor, events } = await mount(raw);
+    ruleButton(editor, 'add-rule')!.click();
+    await settle(editor);
+    expect(ruleForm(editor, 'include')).not.toBeNull();
+    expect(ruleForm(editor, 'exclude')).toBeNull();
+    expect(ruleButton(editor, 'add-rule')).toBeNull();
+    expect(editor.shadowRoot!.activeElement?.getAttribute('data-rules')).toBe('include');
+    const link = ruleButton(editor, 'add-exclude')!;
+    expect(link.textContent!.trim()).toBe('Leave some out');
+    link.click();
+    await settle(editor);
+    expect(ruleForm(editor, 'exclude')).not.toBeNull();
+    expect(ruleButton(editor, 'add-exclude')).toBeNull();
+    expect(editor.shadowRoot!.activeElement?.getAttribute('data-rules')).toBe('exclude');
+    // Opening a form writes nothing: the config only changes once a picker does.
+    expect(events).toHaveLength(0);
+  });
+
+  it('shows rules already in the config open, exclude only when it is set', async () => {
+    const withInclude = (await mount({ ...raw, include: { area: 'kitchen' } })).editor;
+    expect(ruleForm(withInclude, 'include')).not.toBeNull();
+    expect(ruleForm(withInclude, 'exclude')).toBeNull();
+    expect(ruleButton(withInclude, 'add-exclude')).not.toBeNull();
+    const withExclude = (await mount({ ...raw, include: { area: 'kitchen' }, exclude: { label: 'spare' } })).editor;
+    expect(ruleForm(withExclude, 'include')).not.toBeNull();
+    expect(ruleForm(withExclude, 'exclude')).not.toBeNull();
+    // An exclude on its own (YAML) still shows, with the include it needs.
+    const onlyExclude = (await mount({ ...raw, exclude: { label: 'spare' } })).editor;
+    expect(ruleForm(onlyExclude, 'include')).not.toBeNull();
+    expect(ruleForm(onlyExclude, 'exclude')).not.toBeNull();
+    // An empty rule is no rule.
+    const empty = (await mount({ ...raw, include: {} })).editor;
+    expect(ruleForm(empty, 'include')).toBeNull();
+  });
+
+  it('keeps the forms open when the last rule is cleared', async () => {
+    const { editor, events } = await mount({ ...raw, include: { area: 'kitchen' } });
+    change(form(editor, 'include'), {});
+    editor.setConfig(events.at(-1)!);
+    await settle(editor);
+    expect(ruleForm(editor, 'include')).not.toBeNull();
+  });
+});
+
 describe('editor: fill from rules', () => {
   it('writes include keys as lists, shows YAML single values as lists, and drops emptied keys', async () => {
     const { editor, events } = await mount({ ...raw, include: { area: 'kitchen' } });
@@ -436,6 +499,10 @@ describe('editor: fill from rules', () => {
   it("offers this home's device classes and domains, and an entity picker only for exclude", async () => {
     const { editor } = await mount(raw);
     editor.hass = makeHass({ 'sensor.a': ['1', { device_class: 'battery' }], 'input_number.b': '2' });
+    await settle(editor);
+    ruleButton(editor, 'add-rule')!.click();
+    await settle(editor);
+    ruleButton(editor, 'add-exclude')!.click();
     await settle(editor);
     const names = (section: string) => (form(editor, section).schema as { name: string }[]).map((f) => f.name);
     expect(names('include')).not.toContain('include_entity');

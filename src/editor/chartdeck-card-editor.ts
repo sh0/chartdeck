@@ -33,7 +33,7 @@ import { STYLES, STYLE_GROUPS, isChart } from '../styles/index';
 import type { StyleGroup } from '../styles/index';
 import { entityTraits, suggestStyles } from './style-suggest';
 import type { Suggestion } from './style-suggest';
-import { ICON_CHEVRON_DOWN, ICON_SEARCH } from './icons';
+import { ICON_CHEVRON_DOWN, ICON_PLUS, ICON_SEARCH } from './icons';
 import { sensorUnit } from './entities-editor';
 import './bands-editor';
 import './entities-editor';
@@ -49,6 +49,11 @@ import { presetFor } from './bands-editor';
 import { limitMode } from './limit-field';
 import { classDefaults, withClassDefaults } from '../class-defaults';
 import type { ClassDefaults } from '../class-defaults';
+
+/** A rule with at least one key set (an empty `include: {}` doesn't count). */
+function hasRule(rule: unknown): boolean {
+  return !!rule && typeof rule === 'object' && Object.keys(rule).length > 0;
+}
 
 /** Styles whose `group_by` groups entities by place rather than readings by time. */
 const HIERARCHY_STYLES: StyleName[] = ['treemap', 'sunburst', 'icicle', 'radar', 'marimekko'];
@@ -90,6 +95,8 @@ export class ChartdeckCardEditor extends LitElement {
     _focusStyle: { state: true },
     _query: { state: true },
     _openGroups: { state: true },
+    _rulesOpen: { state: true },
+    _excludeOpen: { state: true },
   };
 
   static styles = css`
@@ -120,6 +127,51 @@ export class ChartdeckCardEditor extends LitElement {
     .toggle span {
       flex: 1;
       cursor: pointer;
+    }
+    .rules-add {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 6px 12px;
+      border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+      border-radius: 8px;
+      background: none;
+      color: var(--primary-color);
+      font: inherit;
+      cursor: pointer;
+    }
+    .rules-link {
+      margin-top: 12px;
+      padding: 4px 0;
+      border: none;
+      background: none;
+      color: var(--primary-color);
+      font: inherit;
+      font-size: 0.875em;
+      cursor: pointer;
+    }
+    .rules-add:focus-visible,
+    .rules-link:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
+    }
+    .rules-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .rules-add ha-svg-icon,
+    .rules-link ha-svg-icon {
+      --mdc-icon-size: 18px;
+    }
+    [data-rules]:focus {
+      outline: none;
+    }
+    .rules-add-help {
+      margin: 4px 0 0;
+      color: var(--secondary-text-color);
+      font-size: 0.875em;
     }
     .rules-heading {
       margin: 16px 0 4px;
@@ -320,6 +372,10 @@ export class ChartdeckCardEditor extends LitElement {
   declare _openGroups?: Set<StyleGroup>;
   /** A card with no entities opens on the Entities section; decided once, from the first config. */
   private _openEntities?: boolean;
+  /** The include (and exclude) pickers are shown: asked for, or a rule is already set. */
+  declare _rulesOpen?: boolean;
+  /** The exclude pickers are shown: asked for, or an exclude rule is already set. */
+  declare _excludeOpen?: boolean;
 
   /** Store the raw config as written, so keys the editor doesn't show are never lost. */
   setConfig(config: CardConfig): void {
@@ -328,6 +384,9 @@ export class ChartdeckCardEditor extends LitElement {
       const current = STYLES[(config?.style ?? 'bar') as StyleName];
       this._openGroups = new Set<StyleGroup>(['bars', 'gauges', ...(current ? [current.group] : [])]);
     }
+    // Rules already in the config always show; once shown, they stay for this editing session.
+    if (hasRule(config?.include) || hasRule(config?.exclude)) this._rulesOpen = true;
+    if (hasRule(config?.exclude)) this._excludeOpen = true;
     this._config = config;
   }
 
@@ -505,7 +564,51 @@ export class ChartdeckCardEditor extends LitElement {
         .numeric=${!isChart(STYLES[(this._config?.style ?? 'bar') as StyleName] ?? STYLES.bar)}
         @value-changed=${this._entitiesChanged}
       ></cd-entities-editor>
-      ${this._ruleForm('include')} ${this._ruleForm('exclude')}`;
+      ${this._rules()}`;
+  }
+
+  /**
+   * Most cards list their entities by hand, so the rule pickers wait behind one button. Exclude
+   * only has something to act on once include is shown, so it waits behind a link of its own.
+   */
+  private _rules(): TemplateResult {
+    if (!this._rulesOpen) {
+      return html`<button
+          type="button"
+          class="rules-add"
+          data-action="add-rule"
+          aria-expanded="false"
+          aria-describedby="rules-add-help"
+          @click=${() => this._openRules(false)}
+        >
+          <ha-svg-icon .path=${ICON_PLUS}></ha-svg-icon>${this._label('editor_rules_add')}
+        </button>
+        <p class="rules-add-help" id="rules-add-help">${this._label('editor_rules_add_help')}</p>`;
+    }
+    return html`${this._ruleForm('include')}
+    ${
+      this._excludeOpen
+        ? this._ruleForm('exclude')
+        : html`<button
+            type="button"
+            class="rules-link"
+            data-action="add-exclude"
+            aria-expanded="false"
+            @click=${() => this._openRules(true)}
+          >
+            <ha-svg-icon .path=${ICON_PLUS}></ha-svg-icon>${this._label('editor_exclude_add')}
+          </button>`
+    }`;
+  }
+
+  /** Show the include pickers, or the exclude ones too, and move focus into what just opened. */
+  private _openRules(exclude: boolean): void {
+    this._rulesOpen = true;
+    if (exclude) this._excludeOpen = true;
+    const field = exclude ? 'exclude' : 'include';
+    void this.updateComplete.then(() =>
+      this.shadowRoot?.querySelector<HTMLElement>(`[data-rules="${field}"]`)?.focus(),
+    );
   }
 
   /** ha-form data for a rule: each key as a list, since the pickers are all multiple. */
@@ -536,7 +639,13 @@ export class ChartdeckCardEditor extends LitElement {
 
   /** Include and exclude carry the same pickers, so each sits in a group named by its heading. */
   private _ruleForm(field: 'include' | 'exclude'): TemplateResult {
-    return html`<div role="group" aria-labelledby="rules-${field}" aria-describedby="rules-${field}-help">
+    return html`<div
+      role="group"
+      data-rules=${field}
+      tabindex="-1"
+      aria-labelledby="rules-${field}"
+      aria-describedby="rules-${field}-help"
+    >
       <div class="rules-heading" id="rules-${field}">${this._label(`editor_${field}_heading`)}</div>
       <p class="rules-help" id="rules-${field}-help">${this._label(`editor_${field}_help`)}</p>
       <ha-form
