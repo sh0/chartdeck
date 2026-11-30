@@ -5,6 +5,7 @@ import { attachActions, isInteractive } from './actions';
 import { colorStops, legendItems } from './bands';
 import { exportMenu, exportStyles, forgetPlotted, placeExport, stopExport, validateExport } from './chart/export';
 import { normalizeConfig } from './config';
+import { withClassDefaults } from './class-defaults';
 import { energyChecked, energyConfig } from './history/energy';
 import { energyTotals } from './history/energy-totals';
 import { pauseStore } from './history/store';
@@ -98,11 +99,15 @@ export class ChartdeckCard extends LitElement {
       if (isBattery(a) !== isBattery(b)) return isBattery(a) ? -1 : 1;
       return a.entity_id < b.entity_id ? -1 : a.entity_id > b.entity_id ? 1 : 0;
     });
-    return {
-      type: 'custom:chartdeck-card',
-      style: 'bar',
-      entities: numeric.slice(0, 3).map((s) => s.entity_id),
-    };
+    // Sensors of one kind (all batteries, say) start with the limits and bands that suit them.
+    return withClassDefaults(
+      {
+        type: 'custom:chartdeck-card',
+        style: 'bar',
+        entities: numeric.slice(0, 3).map((s) => s.entity_id),
+      },
+      hass,
+    );
   }
 
   static getConfigElement(): HTMLElement {

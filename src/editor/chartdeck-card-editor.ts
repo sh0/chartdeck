@@ -47,6 +47,8 @@ import { withCostFields } from './cost-editor';
 import { computeHelper } from './helper';
 import { presetFor } from './bands-editor';
 import { limitMode } from './limit-field';
+import { classDefaults, withClassDefaults } from '../class-defaults';
+import type { ClassDefaults } from '../class-defaults';
 
 /** Styles whose `group_by` groups entities by place rather than readings by time. */
 const HIERARCHY_STYLES: StyleName[] = ['treemap', 'sunburst', 'icicle', 'radar', 'marimekko'];
@@ -124,7 +126,8 @@ export class ChartdeckCardEditor extends LitElement {
       font-weight: 500;
     }
     .rules-help,
-    .gauge-help {
+    .gauge-help,
+    .class-hint {
       margin: 0 0 8px;
       color: var(--secondary-text-color);
       font-size: 0.875em;
@@ -400,10 +403,15 @@ export class ChartdeckCardEditor extends LitElement {
         };
         const range = localize(this.hass, 'editor_summary_limits', { min: show('min', '0'), max: show('max', '100') });
         const target = show('target', '');
-        return target ? `${range} · ${localize(this.hass, 'editor_summary_target', { target })}` : range;
+        const text = target ? `${range} · ${localize(this.hass, 'editor_summary_target', { target })}` : range;
+        return this._limitsFromClass() ? `${text} · ${this._label('editor_summary_from_class')}` : text;
       }
       case 'colours': {
         const bands = config.severity as Band[] | undefined;
+        const defaults = this._bandsFromClass();
+        if (defaults) {
+          return `${this._label(`editor_preset_${defaults.deviceClass}`)} · ${this._label('editor_summary_from_class')}`;
+        }
         const preset = presetFor(bands);
         if (preset === 'none') return this._label('editor_summary_no_bands');
         if (preset === 'custom') {
@@ -415,6 +423,40 @@ export class ChartdeckCardEditor extends LitElement {
         return this._label(`editor_preset_${preset}`);
       }
     }
+  }
+
+  /** The device-class defaults for the card's entities, if any suit them (see class-defaults.ts). */
+  private _classDefaults(): ClassDefaults | undefined {
+    const config = this._config;
+    return config ? classDefaults(this.hass, config.entities, config.unit as string | undefined) : undefined;
+  }
+
+  /** The defaults, when the card's min and max are still the ones they filled in. */
+  private _limitsFromClass(): ClassDefaults | undefined {
+    const defaults = this._classDefaults();
+    return defaults && this._config?.min === defaults.min && this._config?.max === defaults.max ? defaults : undefined;
+  }
+
+  /** The defaults, when the card's bands are still the ones they filled in. */
+  private _bandsFromClass(): ClassDefaults | undefined {
+    const defaults = this._classDefaults();
+    return defaults && deepEqual(this._config?.severity, defaults.severity) ? defaults : undefined;
+  }
+
+  /**
+   * A new entity on a card that leaves min, max and bands to the card fills all three in for its
+   * kind of sensor (a temperature gets 10–30 °C and the Temperature bands), so the first chart
+   * already suits it. Only the editor does this: a card's YAML draws as written.
+   */
+  private _entitiesChanged(ev: CustomEvent): void {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const ids = (list: CardConfig['entities']) =>
+      (list ?? []).map((item) => (typeof item === 'string' ? item : item?.entity));
+    const before = new Set(ids(this._config.entities));
+    let next = setOption(this._config, ['entities'], ev.detail?.value);
+    if (ids(next.entities).some((id) => id && !before.has(id))) next = withClassDefaults(next, this.hass);
+    this._commit(next);
   }
 
   /** Commit a sub-editor's `value-changed` to `path`, keeping it from reaching HA's dialog. */
@@ -461,7 +503,7 @@ export class ChartdeckCardEditor extends LitElement {
         .transformFields=${this._transformFields()}
         .conditionFields=${conditionFields(this._config?.style)}
         .numeric=${!isChart(STYLES[(this._config?.style ?? 'bar') as StyleName] ?? STYLES.bar)}
-        @value-changed=${(ev: CustomEvent) => this._subChanged(['entities'], ev)}
+        @value-changed=${this._entitiesChanged}
       ></cd-entities-editor>
       ${this._ruleForm('include')} ${this._ruleForm('exclude')}`;
   }
@@ -518,7 +560,13 @@ export class ChartdeckCardEditor extends LitElement {
       ['max', '100'],
       ['target', this._label('editor_none')],
     ];
+    const fromClass = this._limitsFromClass();
     return html`${this._limitsWarning()}
+    ${
+      fromClass
+        ? html`<p class="class-hint" data-hint="class">${this._label(`editor_class_hint_${fromClass.deviceClass}`)}</p>`
+        : nothing
+    }
     ${fields.map(
       ([key, defaultLabel]) =>
         html`<cd-limit-field

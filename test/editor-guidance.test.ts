@@ -456,3 +456,88 @@ describe('editor: finding a style', () => {
     ).toBeNull();
   });
 });
+
+describe('editor: limits and bands from the device class', () => {
+  const STATES: Parameters<typeof makeHass>[0] = {
+    'sensor.lounge': ['21.4', { device_class: 'temperature', unit_of_measurement: '°C' }],
+    'sensor.phone': ['64', { device_class: 'battery', unit_of_measurement: '%' }],
+    'sensor.remote': ['14', { device_class: 'battery', unit_of_measurement: '%' }],
+    'sensor.plain': ['5', {}],
+  };
+  const pickEntities = (editor: Editor, entities: unknown[]) =>
+    q(editor, 'cd-entities-editor')!.dispatchEvent(
+      new CustomEvent('value-changed', { detail: { value: entities }, bubbles: true, composed: true }),
+    );
+
+  it('fills min, max and bands in when the first entity is picked', async () => {
+    const { editor, events } = await mount({ entities: [] }, STATES);
+    pickEntities(editor, ['sensor.lounge']);
+    expect(events.at(-1)).toMatchObject({ entities: ['sensor.lounge'], min: 10, max: 30 });
+    expect(events.at(-1)!.severity).toEqual([
+      { from: -50, color: 'blue', label: 'Cold' },
+      { from: 16, color: 'green' },
+      { from: 24, color: 'amber' },
+      { from: 28, color: 'red', label: 'Hot' },
+    ]);
+  });
+
+  it('says in the summaries and under Limits that the values came from the device class', async () => {
+    const { editor } = await mount(
+      {
+        entities: ['sensor.phone'],
+        min: 0,
+        max: 100,
+        severity: [
+          { from: 0, color: 'red', label: 'Low' },
+          { from: 20, color: 'amber' },
+          { from: 50, color: 'green' },
+        ],
+      },
+      STATES,
+    );
+    expect(panel(editor, 'limits').secondary).toBe('0 to 100 · from device class');
+    expect(panel(editor, 'colours').secondary).toBe('Battery (low is bad) · from device class');
+    expect(q(editor, '[data-hint="class"]')!.textContent).toBe(
+      'Picked for battery sensors. Set a number or an entity to change them.',
+    );
+  });
+
+  it('drops the "from device class" note once the user changes a value', async () => {
+    const { editor } = await mount({ entities: ['sensor.lounge'], min: 12, max: 30, severity: [] }, STATES);
+    expect(panel(editor, 'limits').secondary).toBe('12 to 30');
+    expect(panel(editor, 'colours').secondary).toBe('0 bands');
+    expect(q(editor, '[data-hint="class"]')).toBeNull();
+  });
+
+  it('leaves a card alone that sets any of min, max or bands, or mixes kinds', async () => {
+    for (const own of [{ min: 0 }, { max: 50 }, { severity: [{ from: 0, color: 'red' }] }]) {
+      const { editor, events } = await mount({ entities: [], ...own }, STATES);
+      pickEntities(editor, ['sensor.lounge']);
+      expect(events.at(-1)).toEqual({ type: 'custom:chartdeck-card', entities: ['sensor.lounge'], ...own });
+      editor.remove();
+    }
+    const { editor, events } = await mount({ entities: ['sensor.lounge'] }, STATES);
+    pickEntities(editor, ['sensor.lounge', 'sensor.phone']);
+    expect(events.at(-1)).toEqual({ type: 'custom:chartdeck-card', entities: ['sensor.lounge', 'sensor.phone'] });
+  });
+
+  it('fills in only when an entity is added, not on a reorder or a removal', async () => {
+    const { editor, events } = await mount({ entities: ['sensor.phone', 'sensor.plain'] }, STATES);
+    pickEntities(editor, ['sensor.plain', 'sensor.phone']);
+    expect(events.at(-1)!.min).toBeUndefined();
+    editor.setConfig(events.at(-1)!);
+    await settle(editor);
+    pickEntities(editor, ['sensor.phone']);
+    expect(events.at(-1)!.min).toBeUndefined();
+    editor.setConfig(events.at(-1)!);
+    await settle(editor);
+    pickEntities(editor, ['sensor.phone', 'sensor.remote']);
+    expect(events.at(-1)).toMatchObject({ min: 0, max: 100 });
+  });
+
+  it('draws a card without min and max on 0–100, as before', async () => {
+    const { editor } = await mount({ entities: ['sensor.lounge'] }, STATES);
+    expect(panel(editor, 'limits').secondary).toBe('0 to 100');
+    expect(panel(editor, 'colours').secondary).toBe('No bands');
+  });
+});
