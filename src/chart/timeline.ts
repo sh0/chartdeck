@@ -123,7 +123,9 @@ export interface StateColor {
  * defaults above, then grey for a quiet state, then a colour chosen by the word.
  */
 export function stateColor(state: string, domain: string, own: Record<string, string> | undefined): StateColor {
-  const set = own?.[state];
+  // An own-property check: a state called "constructor" must not read Object.prototype.
+  const picked = own && Object.prototype.hasOwnProperty.call(own, state) ? own[state] : undefined;
+  const set = typeof picked === 'string' ? picked : undefined;
   if (set) return { color: baseColor(set), quiet: false, text: onFillText(set) };
   const quiet = QUIET_STATES.has(state) && !Object.prototype.hasOwnProperty.call(DEFAULT_STATE_COLORS, state);
   const base = Object.prototype.hasOwnProperty.call(DEFAULT_STATE_COLORS, state)

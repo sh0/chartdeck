@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { attachActions, isInteractive } from './actions';
-import { baseColor, colorStops } from './bands';
+import { assertSafeColors, baseColor, colorStops } from './bands';
 import type { ChartSeries } from './chart/frame';
 import { normalizeConfig } from './config';
 import './editor/feature-editor';
@@ -226,6 +226,7 @@ export class ChartdeckFeature extends LitElement {
   }
 
   setConfig(raw: FeatureConfig): void {
+    assertSafeColors(raw);
     const options = featureOptions(raw);
     featureCard(raw, raw.entity ?? PLACEHOLDER);
     this._options = options;

@@ -62,6 +62,7 @@ import { areaStyles, drawArea, zeroFloor } from './area';
 import { column, columnStyles, groupHeading } from './column';
 import { seriesPath } from './line';
 import type { ChartContext, ChartEditorContext, ChartStyleModule } from './index';
+import { maxOf } from '../minmax';
 
 export const SERIES_TYPES = ['line', 'column', 'area'] as const;
 export type SeriesType = (typeof SERIES_TYPES)[number];
@@ -169,7 +170,7 @@ function render(ctx0: ChartContext): TemplateResult {
     group ? { ...s, points: s.points.map((p) => ({ ...p, t: p.end !== undefined ? (p.t + p.end) / 2 : p.t })) } : s,
   );
   const lastEnd = group
-    ? Math.max(frame.range.end, ...frame.series.flatMap((s) => s.points.map((p) => p.end ?? 0)))
+    ? Math.max(frame.range.end, maxOf(frame.series.flatMap((s) => s.points.map((p) => p.end ?? 0))))
     : 0;
   const xRange = group ? { ...frame.range, end: lastEnd } : frame.range;
   const on = (side: Side) => series.filter((_, i) => sides[i] === side);

@@ -26,13 +26,17 @@ export function validateGroups(raw: CardConfig): void {
   });
 }
 
+/** The most levels a `group` path is read to; deeper ones are left off. */
+export const MAX_GROUP_LEVELS = 8;
+
 /** An entity's own `group`, split at each "/" into levels: "Ground floor / Kitchen". */
 export function splitGroup(text: unknown): string[] {
   if (typeof text !== 'string') return [];
   return text
     .split('/')
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, MAX_GROUP_LEVELS);
 }
 
 /** The registry fields grouping reads, which the card's own HomeAssistant type leaves out. */

@@ -15,6 +15,7 @@ import {
   formatClockDuration,
   isAdditive,
   minuteAngle,
+  drawable,
   polar,
   ringLayout,
   sectorPath,
@@ -305,7 +306,7 @@ export function dayClock(ctx: ChartContext, now = Date.now()): Clock {
       ring.hasData = spans.known.length > 0;
       ring.word = spans.word;
       const on = spans.active;
-      if (days === 1) ring.intervals = on;
+      if (days === 1) ring.intervals = drawable(on);
       else ring.runs = averageDay(on, spans.known, bounds, zone.timeZone);
       ring.totalMs = totalMs(on) / daysSoFar;
       let count = 0;

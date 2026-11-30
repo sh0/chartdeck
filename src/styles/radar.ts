@@ -35,7 +35,7 @@ const DEVICE_CLASS_NAMES: Record<string, string> = {
 
 /** "carbon_dioxide" → "CO₂", "humidity" → "Humidity". */
 export function deviceClassName(deviceClass: string): string {
-  if (DEVICE_CLASS_NAMES[deviceClass]) return DEVICE_CLASS_NAMES[deviceClass];
+  if (Object.prototype.hasOwnProperty.call(DEVICE_CLASS_NAMES, deviceClass)) return DEVICE_CLASS_NAMES[deviceClass];
   const text = deviceClass.replace(/_/g, ' ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

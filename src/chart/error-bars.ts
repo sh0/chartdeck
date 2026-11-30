@@ -5,6 +5,7 @@ import type { Point } from '../history/types';
 import type { CardConfig } from '../types';
 import { VIEW_H, VIEW_W } from './frame';
 import type { PlotScales } from './grid';
+import { maxOf, minOf } from '../minmax';
 
 /*
  * Error bars on grouped columns: a whisker over each column showing how much the readings inside
@@ -98,8 +99,8 @@ export function heldInStatistics(rows: readonly Point[], start: number, end: num
 /** The whisker for what held in a group; null with nothing in it (or one reading, for std and ci95). */
 export function whiskerOf(held: readonly Held[], mode: Exclude<ErrorBars, 'none'>): Whisker | null {
   if (!held.length) return null;
-  const low = Math.min(...held.map((h) => h.min ?? h.v));
-  const high = Math.max(...held.map((h) => h.max ?? h.v));
+  const low = minOf(held.map((h) => h.min ?? h.v));
+  const high = maxOf(held.map((h) => h.max ?? h.v));
   if (mode === 'min_max') return { lo: low, hi: high };
   if (held.length < 2) return null;
   const time = held.reduce((a, h) => a + h.dt, 0);

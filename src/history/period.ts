@@ -36,6 +36,11 @@ const UNIT_MS: Record<Exclude<PeriodUnit, 'month'>, number> = {
   week: 7 * 86_400_000,
 };
 
+/** A period this long would ask for more history than a browser can draw. */
+const MAX_PERIOD_DAYS = 3660;
+const MAX_PERIOD_OFFSET = 10000;
+const UNIT_DAYS: Record<PeriodUnit, number> = { hour: 1 / 24, day: 1, week: 7, month: 31 };
+
 function wholeNumber(raw: unknown, min: number, message: string): number {
   const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : raw;
   if (typeof n !== 'number' || !Number.isInteger(n) || n < min) throw new Error(message);
@@ -68,6 +73,8 @@ export function parsePeriod(raw: CardConfig['period']): Period {
     navigate: r.navigate === undefined ? false : r.navigate === true,
     until: oneOf(r.until ?? 'now', PERIOD_UNTIL, 'period.until'),
   };
+  if (period.last * UNIT_DAYS[period.unit] > MAX_PERIOD_DAYS) throw new Error('"period" must be 10 years or less');
+  if (period.offset > MAX_PERIOD_OFFSET) throw new Error(`"period.offset" must be ${MAX_PERIOD_OFFSET} or less`);
   if (r.navigate !== undefined && typeof r.navigate !== 'boolean')
     throw new Error('"period.navigate" must be true or false');
   if (r.calendar !== undefined) period.calendar = oneOf(r.calendar, CALENDAR_SPANS, 'period.calendar');

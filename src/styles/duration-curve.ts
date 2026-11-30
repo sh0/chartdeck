@@ -36,6 +36,7 @@ import { formatNumber, withUnit } from '../format';
 import { localize } from '../localize';
 import type { CardConfig, HomeAssistant } from '../types';
 import type { ChartContext, ChartEditorContext, ChartStyleModule } from './index';
+import { maxOf, minOf } from '../minmax';
 
 /**
  * Duration curve: each series' readings sorted from highest to lowest, as wide as the time each
@@ -119,8 +120,8 @@ function render(ctx: ChartContext): TemplateResult {
   if (message) return chartFrame(layout.header === 'over' ? { ...layout, header: 'above' } : layout, header, message);
 
   const values = drawn.flatMap((c) => c.steps.map((st) => st.v));
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
+  const lo = minOf(values);
+  const hi = maxOf(values);
   const axes = valueAxes(ctx, [0, 100], [lo, hi], { x: { min: 0, max: 100 }, yFloor: lo >= 0 ? 0 : undefined });
   const { scales } = axes;
   const [d0, d1] = scales.domain;
@@ -139,7 +140,7 @@ function render(ctx: ChartContext): TemplateResult {
     </g>`;
   })}${opts.markers.filter(inRange).map((m) => {
     const shares = drawn.map((c) => shareAbove(c.steps, m));
-    const far = Math.max(...shares);
+    const far = maxOf(shares);
     const y = scales.y(m);
     return svg`<g class="marker">
       <line x1="0" x2=${scales.x(far * 100)} y1=${y} y2=${y}></line>

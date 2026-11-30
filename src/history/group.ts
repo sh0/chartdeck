@@ -2,6 +2,7 @@ import type { CardConfig } from '../types';
 import type { StatisticField, StatisticsPeriod, StatisticsQuery } from './fetch';
 import type { Zone } from './timezone';
 import type { Point } from './types';
+import { maxOf, minOf } from '../minmax';
 
 /**
  * Grouping: one value per hour, day, week or month, combined from the readings in it. Groups
@@ -120,8 +121,8 @@ export function groupHistory(
     const values = known.map((h) => h.v);
     if (range) {
       // The group's spread, for range charts: every value that held in it.
-      group.min = Math.min(...values);
-      group.max = Math.max(...values);
+      group.min = minOf(values);
+      group.max = maxOf(values);
     }
     switch (aggregate) {
       case 'mean': {
@@ -133,10 +134,10 @@ export function groupHistory(
         break;
       }
       case 'min':
-        group.v = Math.min(...values);
+        group.v = minOf(values);
         break;
       case 'max':
-        group.v = Math.max(...values);
+        group.v = maxOf(values);
         break;
       case 'first':
         group.v = values[0];
@@ -193,8 +194,8 @@ export function groupStatistics(
     if (values.length && start < until) {
       if (aggregate === 'mean') v = values.reduce((a, x) => a + x, 0) / values.length;
       else if (aggregate === 'sum' || aggregate === 'change') v = values.reduce((a, x) => a + x, 0);
-      else if (aggregate === 'min') v = Math.min(...values);
-      else if (aggregate === 'max') v = Math.max(...values);
+      else if (aggregate === 'min') v = minOf(values);
+      else if (aggregate === 'max') v = maxOf(values);
       else if (aggregate === 'last') v = values[values.length - 1];
       else {
         const prior = rows
@@ -208,8 +209,8 @@ export function groupStatistics(
     const group: Point = { t: start, end, v };
     // The group's spread, for range charts: lowest of the rows' lows to highest of their highs.
     if (range && v !== null) {
-      group.min = Math.min(...lows);
-      group.max = Math.max(...highs);
+      group.min = minOf(lows);
+      group.max = maxOf(highs);
     }
     out.push(group);
   }

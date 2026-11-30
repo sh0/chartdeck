@@ -82,8 +82,17 @@ export interface ColumnTable {
  * group's end, else at the next slot, else at `end`; one with no width (the reading carried to
  * the right edge) is dropped.
  */
+/** The most columns drawn across one chart. */
+export const MAX_COLUMN_SLOTS = 2000;
+
 export function columnTable(series: readonly (readonly Point[])[], end: number): ColumnTable {
-  const all = [...new Set(series.flatMap((points) => points.map((p) => p.t)))].sort((a, b) => a - b);
+  let all = [...new Set(series.flatMap((points) => points.map((p) => p.t)))].sort((a, b) => a - b);
+  // Ungrouped, a busy sensor has a reading a second; more columns than this cannot be told apart
+  // and would be hundreds of thousands of elements, so evenly spaced ones are drawn.
+  if (all.length > MAX_COLUMN_SLOTS) {
+    const stride = Math.ceil(all.length / MAX_COLUMN_SLOTS);
+    all = all.filter((_, i) => i % stride === 0);
+  }
   const exact = series.map((points) => new Map(points.map((p) => [p.t, p])));
   const groupEnd = new Map<number, number>();
   for (const points of series) for (const p of points) if (p.end !== undefined) groupEnd.set(p.t, p.end);

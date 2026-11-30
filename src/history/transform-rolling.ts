@@ -6,6 +6,7 @@ import type { CardConfig, HomeAssistant } from '../types';
 import { parseWindow } from './transform-derivative';
 import { trim } from './store';
 import type { Point, Range } from './types';
+import { maxOf, minOf } from '../minmax';
 
 /*
  * Rolling series (`transform: rolling` on an entity): a history chart draws, at each moment, the
@@ -147,8 +148,8 @@ export function rolling(
     }
     let v: number | null = null;
     if (items.length) {
-      if (stat === 'min') v = Math.min(...items.map((x) => x.v));
-      else if (stat === 'max') v = Math.max(...items.map((x) => x.v));
+      if (stat === 'min') v = minOf(items.map((x) => x.v));
+      else if (stat === 'max') v = maxOf(items.map((x) => x.v));
       else if (stat === 'median') v = weightedMedian(items);
       else {
         const d = items.reduce((s, x) => s + x.d, 0);

@@ -65,6 +65,25 @@ export interface StateIntervals {
   word?: string;
 }
 
+/** The most separate marks a one-day dial draws: one a minute. */
+export const MAX_DIAL_MARKS = 1440;
+
+/**
+ * Intervals for drawing: a list longer than the dial can show (a device switching every second)
+ * has neighbours less than `gap` apart joined, so the dial draws hundreds of marks, not tens of
+ * thousands. Shorter lists are returned as they are.
+ */
+export function drawable(intervals: Interval[], gap = 60_000): Interval[] {
+  if (intervals.length <= MAX_DIAL_MARKS) return intervals;
+  const out: Interval[] = [];
+  for (const iv of intervals) {
+    const last = out[out.length - 1];
+    if (last && iv.start - last.end < gap) last.end = Math.max(last.end, iv.end);
+    else out.push({ ...iv });
+  }
+  return out;
+}
+
 function push(list: Interval[], start: number, end: number, carried: boolean): void {
   const last = list[list.length - 1];
   if (last && last.end === start) last.end = end;

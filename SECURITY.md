@@ -7,8 +7,9 @@ logged-in user has. To draw a chart it reads the state and attributes of the ent
 give it, and — for history charts — their recorded history and long-term statistics through
 Home Assistant's own connection.
 
-It does not make network requests of its own: no fonts, scripts or data are fetched from
-anywhere else, and it has no chart library or other third-party code beyond
+It makes no requests to anywhere but your own Home Assistant: no fonts, scripts or data are
+fetched from anywhere else (saving a chart as an image reads the fonts your dashboard
+already uses, from the same address), and it has no chart library or other third-party code beyond
 [Lit](https://lit.dev). It never writes to your configuration; the visual editor hands its
 changes to Home Assistant's dashboard editor, which saves them when you press Save.
 

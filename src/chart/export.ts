@@ -43,9 +43,14 @@ export function forgetPlotted(host: HTMLElement): void {
   plotted.delete(host);
 }
 
-/** One CSV field: quoted when it holds a comma, quote or line break. */
+/**
+ * One CSV field: quoted when it holds a comma, quote or line break. Text a spreadsheet would run
+ * as a formula (it starts with `=`, `+`, `-`, `@`, a tab or a line break) gets a leading `'`, so
+ * a unit or name set by a device is shown, never calculated. Numbers are left as they are.
+ */
 export function csvField(value: string | number): string {
-  const text = String(value);
+  const raw = String(value);
+  const text = typeof value === 'string' && /^[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

@@ -13,6 +13,9 @@ function units(text: string): number {
  * longer than `splitAbove` characters, it splits on the space that best balances two lines;
  * then the font shrinks from `max` towards `min` until the longest line fits.
  */
+/** Status text is cut to this many characters before it is fitted. */
+export const MAX_STATUS_CHARS = 80;
+
 export function fitStatusText(
   raw: string,
   width = 76,
@@ -20,7 +23,8 @@ export function fitStatusText(
   min = 8,
   splitAbove = 11,
 ): { lines: string[]; size: number } {
-  const text = raw.trim();
+  // Far more than fits: an attribute can hold kilobytes, and each split below measures the text again.
+  const text = raw.trim().slice(0, MAX_STATUS_CHARS).trimEnd();
   let lines = [text];
   if (units(text) > splitAbove) {
     let best = units(text);

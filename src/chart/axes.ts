@@ -116,6 +116,13 @@ export function stepDecimals(step: number): number {
 /** Clean up floating-point fuzz from repeated adding (0.30000000000000004 → 0.3). */
 const tidy = (v: number) => Number(v.toPrecision(12));
 
+/** Axis ends are held inside this, so a span never overflows to Infinity. */
+const MAX_AXIS_VALUE = 1e300;
+/** Past this many steps from zero, adding one step no longer moves a float. */
+const MAX_STEP_INDEX = 1e12;
+/** No axis draws more ticks than this. */
+const MAX_TICKS = 1000;
+
 export interface ValueAxis {
   domain: [number, number];
   ticks: number[];
@@ -136,19 +143,26 @@ export function valueAxis(
   fixed: { min?: number; max?: number },
   count: number,
 ): ValueAxis {
-  let [lo, hi] = padDomain(data ?? [0, 1]);
-  if (fixed.min !== undefined) lo = fixed.min;
-  if (fixed.max !== undefined) hi = fixed.max;
+  // Readings too large to step through (their span overflows, or a step is smaller than the gap
+  // between neighbouring floats) get a plain two-tick axis instead of a loop that never ends.
+  const safe = (v: number) => Math.max(-MAX_AXIS_VALUE, Math.min(MAX_AXIS_VALUE, v));
+  const [d0, d1] = data ?? [0, 1];
+  let [lo, hi] = padDomain([safe(d0), safe(d1)]);
+  if (fixed.min !== undefined) lo = safe(fixed.min);
+  if (fixed.max !== undefined) hi = safe(fixed.max);
   if (hi <= lo) {
     // Every reading is on the wrong side of the one fixed end: show a unit's room past it.
     if (fixed.min !== undefined) hi = lo + Math.max(1, Math.abs(lo) * 0.1);
     else lo = hi - Math.max(1, Math.abs(hi) * 0.1);
   }
   const step = niceStep(hi - lo, count);
+  const steppable = Math.max(Math.abs(lo), Math.abs(hi)) / step < MAX_STEP_INDEX;
+  if (!steppable) return { domain: [lo, hi], ticks: [lo, hi], decimals: 0 };
   if (fixed.min === undefined) lo = tidy(Math.floor(lo / step + 1e-9) * step);
   if (fixed.max === undefined) hi = tidy(Math.ceil(hi / step - 1e-9) * step);
   const ticks: number[] = [];
-  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) ticks.push(tidy(i * step));
+  const first = Math.ceil(lo / step - 1e-9);
+  for (let k = 0; k <= MAX_TICKS && (first + k) * step <= hi + step * 1e-9; k++) ticks.push(tidy((first + k) * step));
   return { domain: [lo, hi], ticks, decimals: stepDecimals(step) };
 }
 

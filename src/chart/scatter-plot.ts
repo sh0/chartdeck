@@ -52,6 +52,7 @@ import {
   xDecimals,
   xRange,
 } from './xy';
+import { maxOf, minOf } from '../minmax';
 
 /**
  * Scatter and bubble charts: one entity's readings against another's, paired in time (or against
@@ -383,14 +384,14 @@ export function renderXY(ctx: ChartContext, kind: XYKind, now = Date.now()): Tem
         })
       : [];
   const ys = [...all.map((m) => m.v[1]), ...nows.map((n) => n.v[1])];
-  const yData: [number, number] = [Math.min(...ys), Math.max(...ys)];
+  const yData: [number, number] = [minOf(ys), maxOf(ys)];
   let axes;
   let xLabel: ((v: number) => string) | undefined;
   if (byTime) {
     axes = plotAxes(ctx, frame.range, extent(frame.series.map((s) => s.points)));
   } else {
     const xs = [...all.map((m) => m.v[0]), ...nows.map((n) => n.v[0])];
-    axes = valueAxes(ctx, [Math.min(...xs), Math.max(...xs)], yData, { x: xRange(ctx.raw) });
+    axes = valueAxes(ctx, [minOf(xs), maxOf(xs)], yData, { x: xRange(ctx.raw) });
     const decimals = xDecimals(axes);
     xLabel = (v) => formatNumber(v, decimals, ctx.hass);
   }
@@ -399,7 +400,7 @@ export function renderXY(ctx: ChartContext, kind: XYKind, now = Date.now()): Tem
   const jx = (opts.jitter * VIEW_W) / width;
   const jy = (opts.jitter * VIEW_H) / plotHeight(layout.compact);
   const sizes = kind === 'bubble' ? all.map((m) => m.v[2]) : [];
-  const sizeRange: [number, number] = sizes.length ? [Math.min(...sizes), Math.max(...sizes)] : [0, 0];
+  const sizeRange: [number, number] = sizes.length ? [minOf(sizes), maxOf(sizes)] : [0, 0];
   const marks: Mark[] = groups.flatMap(({ s, samples }) => {
     const color = byTime ? s.color : seriesColor(s, offset);
     return samples.map((m) => ({
@@ -418,9 +419,7 @@ export function renderXY(ctx: ChartContext, kind: XYKind, now = Date.now()): Tem
           const xy = (pairs ?? []).map((p) => [p.v[0], p.v[1]] as const);
           const fit = linearFit(xy);
           const xs = xy.map((p) => p[0]);
-          return fit
-            ? [{ s, color: seriesColor(s, offset), fit, span: [Math.min(...xs), Math.max(...xs)] as const }]
-            : [];
+          return fit ? [{ s, color: seriesColor(s, offset), fit, span: [minOf(xs), maxOf(xs)] as const }] : [];
         })
       : [];
   // Only across the readings it was fitted to: past them the line would be a guess.

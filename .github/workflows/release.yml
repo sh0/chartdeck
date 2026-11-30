@@ -60,6 +60,37 @@ jobs:
         with:
           subject-path: dist/*.js
 
+  # The release commit is "[skip ci]", so build.yml's "dist/ is stale" check never sees the
+  # dist/ that ships, and the job above built it beside a token that can write to the
+  # repository. This job holds no such token: it rebuilds the tag from source and fails if
+  # one byte of dist/ differs from what was released.
+  verify:
+    name: Rebuild the release and compare
+    needs: release-bundle
+    if: needs.release-bundle.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-bundle.outputs.tag }}
+          persist-credentials: false
+      - name: Use Node.js 26.x
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.x
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Fail if the released dist/ is not what the source builds
+        run: |
+          if [ -n "$(git status --porcelain --ignored=matching -- dist/)" ]; then
+            echo "::error::The released dist/ does not match a rebuild of its own tag. Treat the release as suspect."
+            git status --porcelain --ignored=matching -- dist/
+            exit 1
+          fi
+
   # The release above is published with GITHUB_TOKEN, which starts no other workflows,
   # so the release: published trigger never fires. Call the announcement directly.
   announce:

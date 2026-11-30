@@ -37,24 +37,44 @@ jobs:
         # The name checks above look at what Dependabot says it bumped. The lockfile can
         # change more than that: a bump of vitest can move a copy of semver, minimatch or
         # supports-color that eslint, rollup and semantic-release load too, and the
-        # cooldown in dependabot.yml does not apply to those. So the diff of package-lock.json
-        # is read, and any package path outside the bumped packages' own node_modules trees
-        # leaves the PR for a person.
+        # cooldown in dependabot.yml does not apply to those. So package-lock.json is read
+        # at the base and at the head of the PR, and any package whose entry differs
+        # (added, removed, or a new version or integrity hash) outside the bumped packages'
+        # own node_modules trees leaves the PR for a person.
+        #
+        # The two files are compared as JSON, not as a text diff: a version bump changes a
+        # package's "version", "resolved" and "integrity" lines and leaves its
+        # "node_modules/<name>" line as unchanged context, so a diff of the key lines sees
+        # nothing. Any failure to read either file fails this step, and the merge step
+        # below never runs.
         id: lock
+        shell: bash
         run: |
-          changed=$(gh pr diff "$PR_URL" | grep -E '^[-+][[:space:]]+"node_modules/' | sed -E 's/^[-+][[:space:]]+"(node_modules\/[^"]+)".*/\1/' | sort -u || true)
+          set -euo pipefail
+          lock() { gh api -H "Accept: application/vnd.github.raw+json" "repos/$REPO/contents/package-lock.json?ref=$1"; }
+          lock "$BASE_SHA" > base.json
+          lock "$HEAD_SHA" > head.json
+          for f in base.json head.json; do
+            jq -e '.packages | type == "object" and length > 0' "$f" > /dev/null
+          done
+          changed=$(jq -rn --slurpfile a base.json --slurpfile b head.json '
+            $a[0].packages as $x | $b[0].packages as $y
+            | [($x | keys[]), ($y | keys[])] | unique[]
+            | select(. != "" and $x[.] != $y[.])')
           outside=""
-          for path in $changed; do
+          IFS=',' read -ra names <<< "$NAMES"
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
             own=false
-            IFS=',' read -ra names <<< "$NAMES"
             for name in "${names[@]}"; do
               name=$(echo "$name" | xargs)
+              [ -n "$name" ] || continue
               case "$path" in
                 "node_modules/$name"|"node_modules/$name/"*) own=true ;;
               esac
             done
             if [ "$own" = false ]; then outside="$outside $path"; fi
-          done
+          done <<< "$changed"
           if [ -n "$outside" ]; then
             echo "left for a person: the lockfile also changes$outside"
             echo "own_tree=false" >> "$GITHUB_OUTPUT"
@@ -62,7 +82,9 @@ jobs:
             echo "own_tree=true" >> "$GITHUB_OUTPUT"
           fi
         env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           NAMES: ${{ steps.meta.outputs.dependency-names }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -62,7 +62,7 @@ const KIND_OF: Record<string, ActionKind> = {
 
 /** The shading for an `hvac_action`; undefined for idle, off, unknown words, and none. */
 export function actionKind(action: string | undefined): ActionKind | undefined {
-  return action === undefined ? undefined : KIND_OF[action];
+  return action !== undefined && Object.prototype.hasOwnProperty.call(KIND_OF, action) ? KIND_OF[action] : undefined;
 }
 
 /** A stretch of time the thermostat spent doing one thing. */

@@ -32,8 +32,10 @@ const plugins = [
     // and attached to the release carries it too.
     '@semantic-release/exec',
     {
-      // Rebuild once the new version is in package.json.
-      prepareCmd: 'npm run build',
+      // Rebuild once the new version is in package.json. The build (eslint, rollup, terser and
+      // all they load) is started without the release token in its environment: it has no
+      // use for it, and release.yml then rebuilds the tag in a job that never held one.
+      prepareCmd: 'env -u GITHUB_TOKEN -u GH_TOKEN -u GIT_ASKPASS npm run build',
     },
   ],
   [

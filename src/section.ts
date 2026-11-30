@@ -72,6 +72,18 @@ function sensorClasses(
  * Each card finds its own sensors with an include rule, so ones added later appear by themselves.
  * Never throws: a missing area or an empty one gets a message card instead.
  */
+/**
+ * An area name made safe to sit in a markdown card: a device can suggest its own area name, so
+ * markdown, HTML and template characters are dropped and what is left is kept short.
+ */
+function plainText(name: string): string {
+  return name
+    .replace(/[\\`*_~[\](){}<>#|!&%$=]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
 export function areaSection(config: AreaSectionConfig, hass: HomeAssistant): SectionConfig {
   const area = config.area;
   const entry = area ? hass.areas?.[area] : undefined;
@@ -84,7 +96,7 @@ export function areaSection(config: AreaSectionConfig, hass: HomeAssistant): Sec
   if (!classes.length && !unclassified) {
     return {
       type: 'grid',
-      cards: [heading, { type: 'markdown', content: localize(hass, 'section_empty', { area: name }) }],
+      cards: [heading, { type: 'markdown', content: localize(hass, 'section_empty', { area: plainText(name) }) }],
     };
   }
   const cards: CardConfig[] = classes.map((cls) => ({

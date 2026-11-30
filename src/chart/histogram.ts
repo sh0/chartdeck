@@ -44,13 +44,17 @@ export function binEdges(lo: number, hi: number, opts: BinOptions = {}, target =
     return Array.from({ length: opts.bins + 1 }, (_, i) => (i === opts.bins ? b : tidy(a + i * step)));
   }
   const span = end0 - start0;
+  // A range too wide to measure gets a single bin.
+  if (!Number.isFinite(span)) return [start0, end0];
   let width = opts.width ?? (span > 0 ? niceStep(span, target) : niceStep(Math.max(Math.abs(start0), 1), 10));
-  while (span / width > MAX_BINS) width = niceStep(span, MAX_BINS / 2);
+  if (!(width > 0) || !Number.isFinite(width)) width = niceStep(span, target);
+  if (span / width > MAX_BINS) width = niceStep(span, MAX_BINS / 2);
+  if (Math.max(Math.abs(start0), Math.abs(end0)) / width > 1e12) return [start0, end0 > start0 ? end0 : start0 + 1];
   const first = opts.min ?? tidy(Math.floor(start0 / width + 1e-9) * width);
   let last = opts.max ?? tidy(Math.ceil(end0 / width - 1e-9) * width);
   if (!(last > first)) last = tidy(first + width);
   const edges = [first];
-  for (let i = 1; edges[edges.length - 1] < last - width * 1e-9; i++)
+  for (let i = 1; i <= MAX_BINS * 4 && edges[edges.length - 1] < last - width * 1e-9; i++)
     edges.push(Math.min(last, tidy(first + i * width)));
   return edges;
 }

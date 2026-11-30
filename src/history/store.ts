@@ -11,6 +11,7 @@ import {
 } from './fetch';
 import type { StatisticsQuery } from './fetch';
 import type { Point, Range, SeriesRequest, Source } from './types';
+import { maxOf } from '../minmax';
 
 export type LoadStatus = 'loading' | 'ready' | 'error';
 
@@ -91,7 +92,14 @@ export class HistoryStore {
     }
     if (this.status === 'ready' && source === 'history' && this.loadedTo === Infinity) this.appendLive(hass, series);
     const data = new Map<string, Point[]>();
-    for (const [k, points] of this.data) data.set(k, trim(points, range));
+    for (const [k, points] of this.data) {
+      // A live chart only moves forward: readings it has rolled past are let go, or a page left
+      // open for days would hold (and filter, on every draw) every reading since it opened.
+      if (live && this.loadedTo === Infinity && this.status === 'ready' && prune(points, range.start)) {
+        this.loadedFrom = Math.max(this.loadedFrom, range.start);
+      }
+      data.set(k, trim(points, range));
+    }
     return { status: this.status, data, error: this.error };
   }
 
@@ -173,7 +181,7 @@ export class HistoryStore {
       if (states.some((x) => !x) || (before && states.every((x, i) => x === before[i]))) continue;
       this.seen.set(k, states);
       // A formula's variables: the newest change is when its value changed.
-      const t = Math.max(...states.map((x) => Date.parse(x!.last_updated ?? x!.last_changed ?? '') || Date.now()));
+      const t = maxOf(states.map((x) => Date.parse(x!.last_updated ?? x!.last_changed ?? '') || Date.now()));
       const points = this.data.get(k) ?? [];
       const last = points[points.length - 1];
       if (last && t <= last.t) continue;
@@ -206,6 +214,21 @@ export function trim(points: Point[], range: Range): Point[] {
   const inside = points.slice(first).filter((p) => p.t <= range.end);
   const before = points[first - 1];
   return before ? [{ ...before, t: range.start, carried: true }, ...inside] : inside;
+}
+
+/** Old readings are dropped once this many have built up before the range, not one at a time. */
+const PRUNE_AFTER = 500;
+
+/**
+ * Drop, in place, the readings before `start`, keeping the last of them (its value carries into
+ * the range). Returns whether any were dropped.
+ */
+export function prune(points: Point[], start: number): boolean {
+  let first = 0;
+  while (first < points.length && points[first].t < start) first++;
+  if (first - 1 < PRUNE_AFTER) return false;
+  points.splice(0, first - 1);
+  return true;
 }
 
 /** Away longer than this, a card reloads its history instead of carrying on. */

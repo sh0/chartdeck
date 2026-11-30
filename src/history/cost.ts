@@ -67,6 +67,8 @@ export interface CostConfig {
 
 const HOUR = 3_600_000;
 const DAY_MINUTES = 1440;
+/** The most days a tariff's edges are worked out for: ten years. */
+const MAX_TARIFF_DAYS = 3660;
 const CLOCK = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/;
 const isEntityId = (v: unknown): v is string => typeof v === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(v.trim());
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -240,7 +242,13 @@ export function priceSteps(
   for (const p of known) if (p.t > range.start && p.t < range.end) times.add(p.t);
   if (periods.length) {
     // Every period's edges on every day the range touches.
-    for (let day = startOf('day', range.start, zone); day < range.end; day = addUnits('day', day, 1, zone)) {
+    // Capped as a backstop: a range of decades would otherwise hold the page for seconds on every draw.
+    let days = 0;
+    for (
+      let day = startOf('day', range.start, zone);
+      day < range.end && days < MAX_TARIFF_DAYS;
+      day = addUnits('day', day, 1, zone), days++
+    ) {
       const w = wallTime(day, zone.timeZone);
       for (const p of periods) {
         for (const m of [p.from, p.to]) {

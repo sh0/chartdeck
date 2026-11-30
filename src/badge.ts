@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { attachActions, isInteractive } from './actions';
-import { baseColor } from './bands';
+import { assertSafeColors, baseColor } from './bands';
 import { downsample } from './chart/downsample';
 import { runPath, runs } from './chart/paths';
 import type { XY } from './chart/paths';
@@ -139,6 +139,7 @@ export class ChartdeckBadge extends LitElement {
   }
 
   setConfig(raw: BadgeConfig): void {
+    assertSafeColors(raw);
     const { config, style, hours } = normalizeBadge(raw);
     this._config = config;
     this._style = style;

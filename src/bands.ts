@@ -12,17 +12,46 @@ export const PALETTE: Record<PaletteName, { variable: string; fallback: string }
   grey: { variable: '--grey-color', fallback: '#8e919a' },
 };
 
+/** What an unsafe colour is drawn as instead. */
+const UNSAFE_FALLBACK = PALETTE.grey.fallback;
+
+/**
+ * Whether a colour string is safe to put in a `style` attribute. Colours are written into style
+ * strings, so one holding `;` could start a declaration of its own, and `url()` could load a file
+ * from another site. Colour names, hex, `rgb()`, `hsl()`, `color-mix()` and `var()` all pass.
+ */
+export function isSafeColor(color: unknown): color is string {
+  return (
+    typeof color === 'string' && color.length <= 200 && /^[\w#(),.%\s/+-]*$/.test(color) && !/url\s*\(/i.test(color)
+  );
+}
+
+/**
+ * Throws when any colour option in a config is not a plain colour: every string under a key
+ * with "color" in its name (`color`, `shade_color`, the values of `state_colors`, and so on).
+ */
+export function assertSafeColors(raw: unknown, underColor = false, depth = 0): void {
+  if (depth > 12 || raw === null || typeof raw !== 'object') return;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const colorKey = underColor || /colou?r/i.test(key);
+    if (typeof value === 'string') {
+      if (colorKey && !isSafeColor(value)) throw new Error(`"${key}" must be a plain colour`);
+    } else assertSafeColors(value, colorKey, depth + 1);
+  }
+}
+
 export function baseColor(color: string): string {
   if (Object.prototype.hasOwnProperty.call(PALETTE, color)) {
     const { variable, fallback } = PALETTE[color as PaletteName];
     return `var(${variable}, ${fallback})`;
   }
-  return color;
+  return isSafeColor(color) ? color : UNSAFE_FALLBACK;
 }
 
 /** A plain colour for places that can't take var(): a palette name's fallback, or the colour itself. */
 export function solidColor(color: string): string {
-  return Object.prototype.hasOwnProperty.call(PALETTE, color) ? PALETTE[color as PaletteName].fallback : color;
+  if (Object.prototype.hasOwnProperty.call(PALETTE, color)) return PALETTE[color as PaletteName].fallback;
+  return isSafeColor(color) ? color : UNSAFE_FALLBACK;
 }
 
 export function colorStops(color: string): { start: string; end: string } {

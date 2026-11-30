@@ -1,3 +1,4 @@
+import { assertSafeColors } from './bands';
 import { normalizeRule } from './fill';
 import { formulaEntities, readFormula } from './formula';
 import { DEFAULT_ANGLES, parseGaugeOptions } from './gauge';
@@ -149,6 +150,7 @@ export function mergeEntity(raw: string | EntityConfig, card: EntityOptions, ind
 /** Validate a raw card config and fill in defaults. Throws an Error with a readable message. */
 export function normalizeConfig(raw: CardConfig): NormalizedConfig {
   if (!raw || typeof raw !== 'object') throw new Error('Invalid configuration');
+  assertSafeColors(raw);
   const style = raw.style ?? 'bar';
   if (!STYLE_NAMES.includes(style)) {
     throw new Error(`Unknown style "${String(style)}". Use one of: ${STYLE_NAMES.join(', ')}`);
